@@ -1,0 +1,483 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  UNITS, emptyRecipe, formatAmount, newItemId, parseIngredientLine, parseQuantityPrefix, splitSteps,
+  type ImageSource, type Ingredient, type RecipeDoc, type Step,
+} from "@rezept/shared";
+import { actions } from "../db/actions.js";
+import { ConflictError, type PreparedImage } from "../db/ops.js";
+import { clearEditorDraft, getDeviceInfo, loadEditorDraft, saveEditorDraft, useApp } from "../db/store.js";
+import { Chip, Icon, IconButton, Img, Sheet, Spinner, confirmDialog, toast } from "../components/index.js";
+import { api } from "../lib/api.js";
+import { LANGS } from "../lib/format.js";
+import { prepareImage } from "../lib/images.js";
+import { ImageSearchSheet } from "./ImageSearchSheet.js";
+
+export interface GalleryItem {
+  key: string;
+  id?: string;
+  prepared?: PreparedImage;
+  source?: ImageSource;
+  preview?: string;
+}
+
+export interface RecipeFormProps {
+  initial: RecipeDoc;
+  isNew: boolean;
+  /** Schlüssel für den automatisch gesicherten Entwurf */
+  draftKey: string;
+  initialImages?: { prepared: PreparedImage; source: ImageSource }[];
+  webImages?: { urls: string[]; pageUrl: string; title?: string };
+  banner?: ReactNode;
+  onSaved: (r: RecipeDoc) => void;
+  onCancel: () => void;
+}
+
+const amountText = (i: Pick<Ingredient, "amount" | "amountMax">): string =>
+  i.amount === null ? "" : i.amountMax != null && i.amountMax !== i.amount ? `${formatAmount(i.amount)}–${formatAmount(i.amountMax)}` : formatAmount(i.amount);
+
+const strip = (r: RecipeDoc) => JSON.stringify({ ...r, _rev: undefined, updatedAt: undefined, updatedBy: undefined, updatedByName: undefined });
+const numOrNull = (s: string): number | null => {
+  const n = Number(s.replace(",", "."));
+  return s.trim() === "" || !Number.isFinite(n) || n < 0 ? null : n;
+};
+
+export function RecipeForm(props: RecipeFormProps) {
+  const { initial, isNew } = props;
+  const app = useApp();
+  const [r, setR] = useState<RecipeDoc>(() => structuredClone(initial));
+  const [texts, setTexts] = useState<Record<string, string>>(() => Object.fromEntries(initial.ingredients.map((i) => [i.id, amountText(i)])));
+  const [edited, setEdited] = useState<Set<string>>(new Set());
+  const [gallery, setGallery] = useState<GalleryItem[]>(() => [
+    ...initial.imageIds.map((id) => ({ key: id, id })),
+    ...(props.initialImages ?? []).map((p, i) => ({ key: `new-${i}`, prepared: p.prepared, source: p.source, preview: URL.createObjectURL(p.prepared.thumb) })),
+  ]);
+  const [cover, setCover] = useState<string | null>(initial.coverImageId ?? initial.imageIds[0] ?? null);
+  const [catInput, setCatInput] = useState("");
+  const [bulkIng, setBulkIng] = useState("");
+  const [bulkSteps, setBulkSteps] = useState("");
+  const [showBulk, setShowBulk] = useState<"ing" | "steps" | null>(null);
+  const [more, setMore] = useState<Set<string>>(new Set());
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [offerRestore, setOfferRestore] = useState<{ savedAt: string; recipe: RecipeDoc } | null>(null);
+  const [conflictDlg, setConflictDlg] = useState(false);
+  const [busyImg, setBusyImg] = useState(false);
+  const initialJson = useRef(strip(initial));
+  const initialKeys = useRef(gallery.map((g) => g.key).join("|"));
+  const previews = useRef<string[]>([]);
+
+  useEffect(() => () => previews.current.forEach((u) => URL.revokeObjectURL(u)), []);
+  useEffect(() => {
+    gallery.forEach((g) => g.preview && !previews.current.includes(g.preview) && previews.current.push(g.preview));
+  }, [gallery]);
+
+  const dirty = useMemo(
+    () => strip(r) !== initialJson.current || edited.size > 0 || gallery.map((g) => g.key).join("|") !== initialKeys.current || cover !== (initial.coverImageId ?? initial.imageIds[0] ?? null),
+    [r, edited, gallery, cover, initial],
+  );
+
+  // Entwurf wiederherstellen (z. B. nach App-Neustart durch iOS)
+  useEffect(() => {
+    let alive = true;
+    void loadEditorDraft(props.draftKey).then((d) => {
+      if (alive && d && strip(d.recipe) !== initialJson.current) setOfferRestore({ savedAt: d.savedAt, recipe: d.recipe });
+    });
+    return () => { alive = false; };
+  }, [props.draftKey]);
+
+  // Entwurf automatisch sichern
+  useEffect(() => {
+    if (!dirty || offerRestore) return;
+    const t = setTimeout(() => void saveEditorDraft({ recipeId: props.draftKey, savedAt: new Date().toISOString(), recipe: r }).catch(() => undefined), 1000);
+    return () => clearTimeout(t);
+  }, [r, dirty, props.draftKey, offerRestore]);
+
+  const set = <K extends keyof RecipeDoc>(k: K, v: RecipeDoc[K]) => setR((x) => ({ ...x, [k]: v }));
+  const setIng = (id: string, p: Partial<Ingredient>) => setR((x) => ({ ...x, ingredients: x.ingredients.map((i) => (i.id === id ? { ...i, ...p } : i)) }));
+  const setStep = (id: string, p: Partial<Step>) => setR((x) => ({ ...x, steps: x.steps.map((s) => (s.id === id ? { ...s, ...p } : s)) }));
+  const move = <T,>(list: T[], i: number, d: -1 | 1): T[] => {
+    const j = i + d;
+    if (j < 0 || j >= list.length) return list;
+    const c = [...list];
+    [c[i], c[j]] = [c[j] as T, c[i] as T];
+    return c;
+  };
+
+  const addIngredientRow = () => {
+    const last = r.ingredients[r.ingredients.length - 1];
+    const ing: Ingredient = { id: newItemId(), amount: null, unit: null, name: "", ...(last?.group ? { group: last.group } : {}) };
+    setR((x) => ({ ...x, ingredients: [...x.ingredients, ing] }));
+    setTexts((t) => ({ ...t, [ing.id]: "" }));
+  };
+  const addStepRow = () => setR((x) => ({ ...x, steps: [...x.steps, { id: newItemId(), text: "" }] }));
+
+  const applyBulkIngredients = () => {
+    const rows: Ingredient[] = [];
+    const t: Record<string, string> = {};
+    let group: string | undefined = r.ingredients[r.ingredients.length - 1]?.group;
+    for (const raw of bulkIng.split("\n")) {
+      const line = raw.trim();
+      if (!line) continue;
+      const head = /^(.{2,60}):$/.exec(line);
+      if (head && !/^\d/.test(line)) {
+        group = head[1];
+        continue;
+      }
+      const p = parseIngredientLine(line);
+      if (!p.name) continue;
+      const ing: Ingredient = { id: newItemId(), amount: p.amount, ...(p.amountMax != null ? { amountMax: p.amountMax } : {}), unit: p.unit, name: p.name, ...(p.note ? { note: p.note } : {}), ...(group ? { group } : {}) };
+      rows.push(ing);
+      t[ing.id] = amountText(ing);
+    }
+    if (!rows.length) return toast("Keine Zutaten erkannt.", "error");
+    setR((x) => ({ ...x, ingredients: [...x.ingredients.filter((i) => i.name.trim() || i.amount !== null), ...rows] }));
+    setTexts((o) => ({ ...o, ...t }));
+    setBulkIng("");
+    setShowBulk(null);
+    toast(`${rows.length} Zutaten hinzugefügt.`, "ok");
+  };
+  const applyBulkSteps = () => {
+    const blocks = bulkSteps.split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean);
+    const list = blocks.length > 1 ? blocks.map((b) => b.replace(/\s*\n\s*/g, " ")) : splitSteps(bulkSteps.split("\n"));
+    const rows = list.map((t) => t.trim()).filter(Boolean).map((text) => ({ id: newItemId(), text }));
+    if (!rows.length) return toast("Keine Schritte erkannt.", "error");
+    setR((x) => ({ ...x, steps: [...x.steps.filter((s) => s.text.trim()), ...rows] }));
+    setBulkSteps("");
+    setShowBulk(null);
+    toast(`${rows.length} Schritte hinzugefügt.`, "ok");
+  };
+
+  const addCategory = async () => {
+    const name = catInput.trim();
+    if (!name) return;
+    try {
+      const c = await actions.addCategory(name);
+      setR((x) => ({ ...x, categoryIds: x.categoryIds.includes(c._id) ? x.categoryIds : [...x.categoryIds, c._id] }));
+      setCatInput("");
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  };
+
+  // ---- Bilder ----
+  const addImageBlob = async (blob: Blob, source: ImageSource) => {
+    const prepared = await prepareImage(blob);
+    const key = `new-${crypto.randomUUID()}`;
+    setGallery((g) => [...g, { key, prepared, source, preview: URL.createObjectURL(prepared.thumb) }]);
+    setCover((c) => c ?? key);
+  };
+  const onFiles = async (list: FileList | null, kind: ImageSource["kind"]) => {
+    const files = Array.from(list ?? []); // sofort kopieren: das Eingabefeld wird gleich geleert
+    if (!files.length) return;
+    setBusyImg(true);
+    try {
+      for (const f of files) await addImageBlob(f, { kind });
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setBusyImg(false);
+    }
+  };
+  const addWebImage = async (url: string) => {
+    setBusyImg(true);
+    try {
+      const blob = await api.fetchImage(url);
+      await addImageBlob(blob, { kind: "web", url, ...(props.webImages?.pageUrl ? { pageUrl: props.webImages.pageUrl } : {}), ...(props.webImages?.title ? { title: props.webImages.title } : {}) });
+      toast("Bild übernommen. Bitte die Nutzungsrechte der Webseite beachten.", "ok");
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setBusyImg(false);
+    }
+  };
+  const removeGallery = (key: string) => {
+    setGallery((g) => g.filter((x) => x.key !== key));
+    setCover((c) => (c === key ? gallery.find((x) => x.key !== key)?.key ?? null : c));
+  };
+
+  // ---- Speichern ----
+  const build = (): RecipeDoc | string => {
+    const title = r.title.trim();
+    if (!title) return "Bitte einen Titel eingeben.";
+    const ingredients: Ingredient[] = [];
+    for (const [n, ing] of r.ingredients.entries()) {
+      const text = (texts[ing.id] ?? "").trim();
+      const name = ing.name.trim();
+      if (!name && !text && !ing.unit) continue;
+      if (!name) return `Zutat ${n + 1}: Bitte einen Namen eingeben.`;
+      let { amount, amountMax } = ing;
+      if (edited.has(ing.id)) {
+        if (!text) {
+          amount = null;
+          amountMax = null;
+        } else {
+          const p = parseQuantityPrefix(text);
+          if (p.amount === null || p.rest) return `Zutat ${n + 1}: Die Menge „${text}“ ist nicht lesbar (z. B. 250, 1,5, 1/2 oder 2-3).`;
+          amount = p.amount;
+          amountMax = p.amountMax;
+        }
+      }
+      const { amountMax: _drop, ...rest } = ing;
+      void _drop;
+      ingredients.push({ ...rest, name, amount, ...(amountMax != null ? { amountMax } : {}), ...(ing.note?.trim() ? { note: ing.note.trim() } : {}), ...(ing.group?.trim() ? { group: ing.group.trim() } : {}) });
+      if (!ing.note?.trim()) delete (ingredients[ingredients.length - 1] as Partial<Ingredient>).note;
+      if (!ing.group?.trim()) delete (ingredients[ingredients.length - 1] as Partial<Ingredient>).group;
+    }
+    const steps = r.steps.filter((s) => s.text.trim()).map((s) => ({ ...s, text: s.text.trim(), ...(s.group?.trim() ? { group: s.group.trim() } : {}) }));
+    steps.forEach((s, i) => { if (!r.steps.find((x) => x.id === s.id)?.group?.trim()) delete (steps[i] as Partial<Step>).group; });
+    return { ...r, title, ingredients, steps };
+  };
+
+  const save = async (opts: { asCopy?: boolean } = {}) => {
+    setError(null);
+    const built = build();
+    if (typeof built === "string") return setError(built);
+    setSaving(true);
+    const added: string[] = [];
+    try {
+      let rec: RecipeDoc = built;
+      if (opts.asCopy) {
+        rec = { ...rec, _id: emptyRecipe(getDeviceInfo().id)._id, title: `${rec.title} (meine Änderungen)` };
+        delete rec._rev;
+      }
+      const keyToId = new Map<string, string>();
+      for (const g of gallery) {
+        if (g.id) keyToId.set(g.key, g.id);
+        else if (g.prepared) {
+          const doc = await actions.addImage(rec._id, g.prepared, g.source ?? { kind: "upload" });
+          added.push(doc._id);
+          keyToId.set(g.key, doc._id);
+        }
+      }
+      const imageIds = gallery.map((g) => keyToId.get(g.key)).filter((x): x is string => !!x);
+      rec = { ...rec, imageIds: opts.asCopy ? imageIds.filter((id) => added.includes(id)) : imageIds, coverImageId: (cover && keyToId.get(cover)) || imageIds[0] || null };
+      const saved = await actions.saveRecipe(rec);
+      for (const old of initial.imageIds) if (!imageIds.includes(old) && !opts.asCopy) await actions.removeImage(old).catch(() => undefined);
+      await clearEditorDraft();
+      props.onSaved(saved);
+    } catch (e) {
+      for (const id of added) await actions.removeImage(id).catch(() => undefined);
+      if (e instanceof ConflictError) setConflictDlg(true);
+      else setError((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const cancel = async () => {
+    if (dirty && !(await confirmDialog("Deine Änderungen sind noch nicht gespeichert. Wirklich verwerfen?", { title: "Änderungen verwerfen?", confirmLabel: "Verwerfen", cancelLabel: "Weiter bearbeiten", danger: true }))) return;
+    await clearEditorDraft();
+    props.onCancel();
+  };
+
+  const restore = () => {
+    if (!offerRestore) return;
+    const d = offerRestore.recipe;
+    setR(d);
+    setTexts(Object.fromEntries(d.ingredients.map((i) => [i.id, amountText(i)])));
+    setEdited(new Set());
+    setOfferRestore(null);
+  };
+
+  const unitOptions = UNITS.map((u) => ({ key: u.key, label: u.label }));
+
+  return (
+    <>
+    <form className="form" onSubmit={(e) => { e.preventDefault(); void save(); }} noValidate>
+      {props.banner}
+      {offerRestore && (
+        <div className="banner info" role="status">
+          <span>Nicht gespeicherte Änderungen vom {new Date(offerRestore.savedAt).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })} gefunden.</span>
+          <button type="button" className="btn small-btn" onClick={restore}>Wiederherstellen</button>
+          <button type="button" className="btn ghost small-btn" onClick={() => { setOfferRestore(null); void clearEditorDraft(); }}>Verwerfen</button>
+        </div>
+      )}
+
+      <div className="field">
+        <label htmlFor="f-title">Titel *</label>
+        <input id="f-title" value={r.title} onChange={(e) => set("title", e.target.value)} autoComplete="off" enterKeyHint="next" />
+      </div>
+      <div className="field">
+        <label htmlFor="f-desc">Beschreibung</label>
+        <textarea id="f-desc" rows={2} value={r.description} onChange={(e) => set("description", e.target.value)} />
+      </div>
+
+      <div className="grid3">
+        <div className="field">
+          <label htmlFor="f-serv">Portionen</label>
+          <input id="f-serv" inputMode="numeric" value={r.servings ?? ""} onChange={(e) => set("servings", numOrNull(e.target.value))} />
+        </div>
+        <div className="field">
+          <label htmlFor="f-lang">Sprache</label>
+          <select id="f-lang" value={r.language} onChange={(e) => set("language", e.target.value)}>
+            {LANGS.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
+          </select>
+        </div>
+      </div>
+      <div className="grid3">
+        {([["prepMinutes", "Vorbereiten (Min.)"], ["cookMinutes", "Kochen/Backen (Min.)"], ["restMinutes", "Ruhen (Min.)"]] as const).map(([k, label]) => (
+          <div className="field" key={k}>
+            <label htmlFor={`f-${k}`}>{label}</label>
+            <input id={`f-${k}`} inputMode="numeric" value={r.times[k] ?? ""} onChange={(e) => set("times", { ...r.times, [k]: numOrNull(e.target.value) })} />
+          </div>
+        ))}
+      </div>
+
+      <fieldset className="field">
+        <legend>Kategorien</legend>
+        <div className="chips">
+          {app.categories.map((c) => (
+            <Chip key={c._id} active={r.categoryIds.includes(c._id)} onClick={() => set("categoryIds", r.categoryIds.includes(c._id) ? r.categoryIds.filter((x) => x !== c._id) : [...r.categoryIds, c._id])}>
+              {c.name}
+            </Chip>
+          ))}
+        </div>
+        <div className="row">
+          <input className="grow" aria-label="Neue Kategorie" placeholder="Neue Kategorie …" value={catInput} onChange={(e) => setCatInput(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), void addCategory())} />
+          <button type="button" className="btn" onClick={() => void addCategory()}>Anlegen</button>
+        </div>
+      </fieldset>
+
+      <section aria-labelledby="f-ing-h">
+        <div className="row between">
+          <h2 id="f-ing-h">Zutaten</h2>
+          <button type="button" className="btn ghost small-btn" onClick={() => setShowBulk(showBulk === "ing" ? null : "ing")}>Liste einfügen</button>
+        </div>
+        {showBulk === "ing" && (
+          <div className="card">
+            <label className="label" htmlFor="bulk-ing">Eine Zutat pro Zeile, z. B. „250 g Mehl“. Zeilen mit „:“ am Ende (z. B. „Für den Teig:“) werden Abschnittsüberschriften.</label>
+            <textarea id="bulk-ing" rows={6} value={bulkIng} onChange={(e) => setBulkIng(e.target.value)} />
+            <div className="row end"><button type="button" className="btn primary" onClick={applyBulkIngredients}>Zutaten übernehmen</button></div>
+          </div>
+        )}
+        {r.ingredients.map((ing, n) => (
+          <div className="ing-row" key={ing.id} role="group" aria-label={`Zutatenzeile ${n + 1}`}>
+            <input className="in-amount" aria-label={`Menge ${n + 1}`} inputMode="decimal" placeholder="Menge" value={texts[ing.id] ?? ""}
+              onChange={(e) => { setTexts((t) => ({ ...t, [ing.id]: e.target.value })); setEdited((s) => new Set(s).add(ing.id)); }} />
+            <select className="in-unit" aria-label={`Einheit ${n + 1}`} value={ing.unit ?? ""} onChange={(e) => setIng(ing.id, { unit: e.target.value || null })}>
+              <option value="">–</option>
+              {ing.unit && !unitOptions.some((u) => u.key === ing.unit) && <option value={ing.unit}>{ing.unit}</option>}
+              {unitOptions.map((u) => <option key={u.key} value={u.key}>{u.label}</option>)}
+            </select>
+            <input className="in-name" aria-label={`Zutat ${n + 1}`} placeholder="Zutat" value={ing.name} onChange={(e) => setIng(ing.id, { name: e.target.value })} />
+            <div className="row-tools">
+              <IconButton icon="up" label="Nach oben" size={18} disabled={n === 0} onClick={() => set("ingredients", move(r.ingredients, n, -1))} />
+              <IconButton icon="down" label="Nach unten" size={18} disabled={n === r.ingredients.length - 1} onClick={() => set("ingredients", move(r.ingredients, n, 1))} />
+              <IconButton icon="more" label="Hinweis und Abschnitt" size={18} onClick={() => setMore((m) => { const x = new Set(m); if (x.has(ing.id)) x.delete(ing.id); else x.add(ing.id); return x; })} />
+              <IconButton icon="trash" label={`Zutat ${n + 1} entfernen`} size={18} onClick={() => set("ingredients", r.ingredients.filter((x) => x.id !== ing.id))} />
+            </div>
+            {(more.has(ing.id) || ing.note || ing.group) && (
+              <div className="ing-more">
+                <input aria-label={`Hinweis ${n + 1}`} placeholder="Hinweis (z. B. gesiebt)" value={ing.note ?? ""} onChange={(e) => setIng(ing.id, { note: e.target.value })} />
+                <input aria-label={`Abschnitt ${n + 1}`} placeholder="Abschnitt (z. B. Für den Teig)" value={ing.group ?? ""} onChange={(e) => setIng(ing.id, { group: e.target.value })} />
+              </div>
+            )}
+          </div>
+        ))}
+        <button type="button" className="btn" onClick={addIngredientRow} data-testid="add-ingredient"><Icon name="plus" size={18} /> Zutat</button>
+      </section>
+
+      <section aria-labelledby="f-steps-h">
+        <div className="row between">
+          <h2 id="f-steps-h">Zubereitung</h2>
+          <button type="button" className="btn ghost small-btn" onClick={() => setShowBulk(showBulk === "steps" ? null : "steps")}>Text einfügen</button>
+        </div>
+        {showBulk === "steps" && (
+          <div className="card">
+            <label className="label" htmlFor="bulk-steps">Absätze werden zu einzelnen Schritten.</label>
+            <textarea id="bulk-steps" rows={6} value={bulkSteps} onChange={(e) => setBulkSteps(e.target.value)} />
+            <div className="row end"><button type="button" className="btn primary" onClick={applyBulkSteps}>Schritte übernehmen</button></div>
+          </div>
+        )}
+        {r.steps.map((s, n) => (
+          <div className="step-row" key={s.id} role="group" aria-label={`Schrittzeile ${n + 1}`}>
+            <span className="step-no" aria-hidden="true">{n + 1}</span>
+            <textarea aria-label={`Schritt ${n + 1}`} rows={3} value={s.text} onChange={(e) => setStep(s.id, { text: e.target.value })} />
+            <div className="row-tools">
+              <IconButton icon="up" label="Nach oben" size={18} disabled={n === 0} onClick={() => set("steps", move(r.steps, n, -1))} />
+              <IconButton icon="down" label="Nach unten" size={18} disabled={n === r.steps.length - 1} onClick={() => set("steps", move(r.steps, n, 1))} />
+              <IconButton icon="trash" label={`Schritt ${n + 1} entfernen`} size={18} onClick={() => set("steps", r.steps.filter((x) => x.id !== s.id))} />
+            </div>
+          </div>
+        ))}
+        <button type="button" className="btn" onClick={addStepRow} data-testid="add-step"><Icon name="plus" size={18} /> Schritt</button>
+      </section>
+
+      <section aria-labelledby="f-img-h">
+        <h2 id="f-img-h">Bilder</h2>
+        {gallery.length > 0 && (
+          <ul className="edit-gallery">
+            {gallery.map((g) => (
+              <li key={g.key} className={cover === g.key ? "is-cover" : ""}>
+                {g.id ? <Img id={g.id} rev={app.images.get(g.id)?._rev} className="gallery-img" /> : <img className="gallery-img" src={g.preview} alt="Neues Bild" />}
+                <div className="row between">
+                  <button type="button" className="btn ghost small-btn" onClick={() => setCover(g.key)} aria-pressed={cover === g.key}>{cover === g.key ? "★ Titelbild" : "Als Titelbild"}</button>
+                  <IconButton icon="trash" label="Bild entfernen" size={18} onClick={() => removeGallery(g.key)} />
+                </div>
+                {g.source && g.source.kind !== "upload" && g.source.kind !== "camera" && g.source.kind !== "scan" && <div className="muted small clip">{[g.source.author, g.source.license].filter(Boolean).join(" · ") || "Quelle gespeichert"}</div>}
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="row wrap">
+          <label className="btn file-btn"><Icon name="camera" size={18} /> Foto aufnehmen
+            <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void onFiles(e.target.files, "camera"); e.target.value = ""; }} />
+          </label>
+          <label className="btn file-btn"><Icon name="image" size={18} /> Aus Fotos wählen
+            <input type="file" accept="image/*" multiple hidden data-testid="image-input" onChange={(e) => { void onFiles(e.target.files, "upload"); e.target.value = ""; }} />
+          </label>
+          <button type="button" className="btn" onClick={() => setSearchOpen(true)}><Icon name="search" size={18} /> Bild suchen</button>
+          {busyImg && <Spinner label="Verarbeite Bild …" />}
+        </div>
+        {props.webImages && props.webImages.urls.length > 0 && (
+          <div className="card">
+            <div className="label">Bilder der Webseite</div>
+            <div className="row wrap">
+              {props.webImages.urls.slice(0, 4).map((u) => (
+                <button type="button" key={u} className="hit-btn" onClick={() => void addWebImage(u)} aria-label="Dieses Bild übernehmen">
+                  <img src={`/api/images/fetch?url=${encodeURIComponent(u)}`} alt="Bild von der Webseite" loading="lazy" />
+                </button>
+              ))}
+            </div>
+            <p className="muted small">Bilder von Webseiten sind urheberrechtlich geschützt – nur für den privaten Gebrauch übernehmen.</p>
+          </div>
+        )}
+      </section>
+
+      <div className="field">
+        <label htmlFor="f-notes">Notizen</label>
+        <textarea id="f-notes" rows={3} value={r.notes} onChange={(e) => set("notes", e.target.value)} />
+      </div>
+
+      <details className="field" open={!!(r.source.url || r.source.title || r.source.author)}>
+        <summary>Quelle</summary>
+        <label htmlFor="f-surl">Adresse (URL)</label>
+        <input id="f-surl" inputMode="url" autoCapitalize="none" value={r.source.url ?? ""} onChange={(e) => set("source", { ...r.source, url: e.target.value })} />
+        <label htmlFor="f-stitle">Titel der Quelle</label>
+        <input id="f-stitle" value={r.source.title ?? ""} onChange={(e) => set("source", { ...r.source, title: e.target.value })} />
+        <label htmlFor="f-sauthor">Autor / Buch</label>
+        <input id="f-sauthor" value={r.source.author ?? ""} onChange={(e) => set("source", { ...r.source, author: e.target.value })} />
+      </details>
+
+      {error && <p className="error-text" role="alert" data-testid="form-error">{error}</p>}
+      <div className="savebar">
+        <button type="button" className="btn" onClick={() => void cancel()}>Abbrechen</button>
+        <button type="submit" className="btn primary" disabled={saving} data-testid="save">{saving ? "Speichere …" : isNew ? "Rezept speichern" : "Änderungen speichern"}</button>
+      </div>
+    </form>
+
+      {searchOpen && <ImageSearchSheet initialQuery={r.title} onClose={() => setSearchOpen(false)} onPick={addImageBlob} />}
+      {conflictDlg && (
+        <Sheet title="Rezept wurde inzwischen geändert" onClose={() => setConflictDlg(false)}>
+          <p>Dieses Rezept wurde in der Zwischenzeit geändert – zum Beispiel auf einem anderen Gerät und per Synchronisation hierher gekommen. Damit nichts überschrieben wird, hast du drei Möglichkeiten:</p>
+          <div className="col">
+            <button type="button" className="btn primary" onClick={() => { setConflictDlg(false); void save({ asCopy: true }); }}>Meine Fassung als neues Rezept speichern</button>
+            <button type="button" className="btn" onClick={() => { void clearEditorDraft(); props.onCancel(); }}>Meine Änderungen verwerfen und die aktuelle Fassung laden</button>
+            <button type="button" className="btn ghost" onClick={() => setConflictDlg(false)}>Weiter bearbeiten</button>
+          </div>
+        </Sheet>
+      )}
+    </>
+  );
+}

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Zertifikat installieren – Rezeptverwaltung</title>
+<link rel="stylesheet" href="/zertifikat.css">
+</head>
+<body>
+<h1>Sicheres Zertifikat installieren</h1>
+<p>Dein Heimserver benutzt ein <strong>eigenes Zertifikat</strong>, weil er nur im Heimnetz erreichbar ist und kein öffentliches Zertifikat bekommen kann. Damit Safari, Chrome &amp; Co. der Verbindung vertrauen, installierst du einmalig das Stamm-Zertifikat deines Servers auf jedem Gerät.</p>
+<p><a class="btn" href="/ca.crt" download="rezepte-heimnetz-ca.crt">Zertifikat herunterladen</a></p>
+<p>Prüfe bei Unsicherheit den Fingerabdruck: Er steht am Ende der Installation und im Server-Terminal (<code>sudo /opt/rezeptverwaltung/scripts/diagnose.sh</code>).</p>
+
+<h2>iPhone / iPad</h2>
+<ol>
+  <li>Diese Seite in <strong>Safari</strong> öffnen und „Zertifikat herunterladen“ tippen, dann „Zulassen“.</li>
+  <li><strong>Einstellungen → Allgemein → VPN &amp; Geräteverwaltung</strong> (bzw. „Profil geladen“ oben in den Einstellungen) → das Profil auswählen → <strong>Installieren</strong>.</li>
+  <li><strong>Einstellungen → Allgemein → Info → Zertifikatsvertrauenseinstellungen</strong> → den Schalter für das Zertifikat <strong>aktivieren</strong>. (Ohne diesen Schritt bleibt die Verbindung unsicher!)</li>
+  <li>Danach die App über Teilen → „Zum Home-Bildschirm“ installieren.</li>
+</ol>
+
+<h2>Android</h2>
+<ol>
+  <li>Datei herunterladen, dann <strong>Einstellungen → Sicherheit → Weitere Sicherheitseinstellungen → Von Speicher installieren → CA-Zertifikat</strong>.</li>
+  <li>Datei auswählen und die Warnung bestätigen. (Menünamen unterscheiden sich je nach Hersteller.)</li>
+</ol>
+
+<h2>Windows</h2>
+<ol>
+  <li>Datei doppelklicken → „Zertifikat installieren“ → <strong>Lokaler Computer</strong> → „Alle Zertifikate in folgendem Speicher speichern“ → <strong>Vertrauenswürdige Stammzertifizierungsstellen</strong>.</li>
+  <li>Browser neu starten.</li>
+</ol>
+
+<h2>macOS</h2>
+<ol>
+  <li>Datei doppelklicken, in der <strong>Schlüsselbundverwaltung</strong> dem Schlüsselbund „System“ hinzufügen.</li>
+  <li>Zertifikat doppelklicken → „Vertrauen“ → „Bei Verwendung dieses Zertifikats“ → <strong>Immer vertrauen</strong>.</li>
+</ol>
+
+<p><a href="/">← Zur App</a></p>
+</body>
+</html>

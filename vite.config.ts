@@ -1,23 +1,34 @@
+import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 
+/** Die App läuft auf GitHub Pages unter https://toast-kuchen.github.io/Pinch/ (Unterordner!). */
+const BASE = "/Pinch/";
+
 export default defineConfig({
-  // pouchdb-browser benötigt das npm-Paket "events" (Vite ersetzt sonst das Node-Modul durch einen leeren Platzhalter)
-  resolve: { alias: { events: "events/events.js" } },
+  base: BASE,
+  resolve: {
+    alias: {
+      // pouchdb-browser benötigt das npm-Paket "events" (Vite ersetzt sonst das Node-Modul durch einen leeren Platzhalter)
+      events: "events/events.js",
+      // gemeinsame Bibliothek liegt als Ordner im Repo
+      "@rezept/shared": fileURLToPath(new URL("./src/shared/index.ts", import.meta.url)),
+    },
+  },
   plugins: [
     react(),
     VitePWA({
       registerType: "prompt",
       injectRegister: null,
-      includeAssets: ["apple-touch-icon.png", "favicon.svg", "zertifikat.html", "zertifikat.css"],
+      includeAssets: ["apple-touch-icon.png", "favicon.svg"],
       manifest: {
         name: "Rezeptverwaltung",
         short_name: "Rezepte",
         description: "Private Rezeptsammlung – funktioniert offline",
         lang: "de",
-        start_url: "/",
-        scope: "/",
+        start_url: BASE,
+        scope: BASE,
         display: "standalone",
         orientation: "any",
         background_color: "#fbf7f1",
@@ -31,9 +42,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,svg,png,webmanifest,woff2}"],
-        navigateFallback: "/index.html",
-        // API, Datenbank und Zertifikat dürfen nie aus dem Service-Worker-Cache beantwortet werden
-        navigateFallbackDenylist: [/^\/api\//, /^\/db\//, /^\/ca\.crt/, /^\/zertifikat/],
+        navigateFallback: `${BASE}index.html`,
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
@@ -41,11 +50,5 @@ export default defineConfig({
     }),
   ],
   build: { target: "es2020", sourcemap: false, chunkSizeWarningLimit: 900 },
-  server: {
-    proxy: {
-      "/db": { target: "http://127.0.0.1:5984", rewrite: (p) => p.replace(/^\/db/, "") },
-      "/api": "http://127.0.0.1:3000",
-    },
-  },
-  test: { include: ["test/**/*.test.ts"], testTimeout: 60_000, pool: "forks" },
+  test: { include: ["test/**/*.test.ts", "src/**/*.test.ts"], testTimeout: 60_000, pool: "forks" },
 });

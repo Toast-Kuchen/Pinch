@@ -1,0 +1,56 @@
+# CLAUDE.md – Pinch (Rezeptverwaltung)
+
+Private Rezeptsammlung als installierbare Web-App (PWA), offline-first, iPhone zuerst, deutsche Oberfläche.
+Live: https://toast-kuchen.github.io/Pinch/ (GitHub Pages aus `main`, per GitHub Actions gebaut; öffentliches Repo – keine Geheimnisse committen).
+Version 1.0.0 (`APP_VERSION` in `src/shared/index.ts`, `version` in `package.json`).
+
+## Ziel und Stand
+
+- Pinch läuft **ohne Server**: kein Raspberry-Pi-Dienst, kein CouchDB, kein Docker, keine Anmeldung. Alle Daten liegen auf dem Gerät. Backup und Abgleich zwischen Telefonen laufen über eine Datei (Export/Import).
+- Das Repo wurde aus dem Programmpaket vom 25.11.2026 übernommen (früher Monorepo mit Backend). **Noch im Frontend, aber überholt:** `src/db/sync.ts` (CouchDB-Sync), `src/lib/api.ts` (Server-API), Anmeldung und Verbindungsabschnitte in `src/pages/Settings.tsx`, Willkommenstext, Server-Import in `src/pages/Import.tsx`, Bildsuche (`ImageSearchSheet.tsx`), automatische Übersetzung. Diese Teile werden im nächsten Schritt entfernt. Neue Funktionen nicht darauf aufbauen.
+- Anforderungen (unverändert): Rezepte, Kategorien, Favoriten, Bilder (jedes Rezept hat mindestens eins), Suche nach Name, Zutaten, Kategorie, Portionsumrechnung ohne das Original zu ändern, Einkaufsliste (pro Telefon, wird nicht abgeglichen), Import aus Text, Foto, PDF und Webseite mit bearbeitbarer Vorschau und Duplikatwarnung, Mehrsprachigkeit (Original bleibt, Übersetzung verknüpft), nichts geht still verloren (Löschvermerke, sichtbare Konflikte).
+
+## Fahrplan
+
+1. Server-Teile entfernen (siehe oben).
+2. **Abgleich per Datei:** Die Exportdatei enthält pro Dokument die Änderungshistorie (PouchDB-Revisionen) und die Löschvermerke. Beim Einlesen zeigt die App vorab eine Vorschau: neu (ergänzen), Datei ist Fortsetzung der lokalen Fassung (aktualisieren), lokale Fassung ist neuer (nichts tun), beide unabhängig geändert (Differenzansicht der vorhandenen Konfliktansicht), dort gelöscht (nachfragen). Kategorien mit gleichem Namen zusammenführen. Die Einkaufsliste wird nicht abgeglichen. Vorher mit einem kleinen Test zweier Datenbanken absichern. Der heutige Export (`src/lib/backup.ts`) lässt Historie und Löschvermerke weg und überspringt Vorhandenes.
+3. **Foto- und PDF-Import im Gerät** (Tesseract.js, pdf.js), wie im Schwesterprojekt TripBase.
+4. **Webseitenimport:** zunächst Text einfügen (Parser `src/shared/recipeText.ts`, schema.org-Auswertung in `src/shared/schemaorg.ts`). Ein Browser darf fremde Seiten nicht selbst abrufen, weitere Wege (iOS-Kurzbefehl, Abruf-Dienst) sind offen.
+
+## Branches
+
+- `main` ist der Standard-Branch. GitHub Pages veröffentlicht `main`.
+- Neue Arbeit immer auf einem eigenen Branch von `main` (z. B. `claude/<thema>`), Änderungen per Pull Request. Nie direkt auf `main` committen oder pushen. Der Nutzer mergt selbst.
+- Erledigte Branches löscht der Nutzer auf GitHub (der Proxy der Cloud-Umgebung erlaubt kein Löschen über die API).
+
+## Technik
+
+- React 18, TypeScript (strict), Vite, `vite-plugin-pwa` (Workbox, Update per Hinweis: `registerType: "prompt"`), PouchDB (`pouchdb-browser`) auf IndexedDB, Hash-Routing (`#/…`).
+- `src/shared/` enthält reine Funktionen ohne Seiteneffekte und wird als `@rezept/shared` importiert (Alias in `vite.config.ts` und `tsconfig.json`). Dort liegen auch deren Tests.
+- Datenbankschicht: `src/db/` (`ops.ts` Schreiboperationen, `store.ts` Zustand, `conflicts.ts`, `local.ts`). Dokumenttypen: `recipe:`, `category:`, `image:`, `shop:`, `translation:` (Präfix der `_id`). Bilder sind PouchDB-Anhänge (Original max. 1600 px, Vorschau 400 px, beides JPEG).
+
+## Regeln, die leicht übersehen werden
+
+1. **Basis-Pfad:** Die App liegt unter `/Pinch/` (`BASE` in `vite.config.ts`). Keine absoluten Pfade wie `fetch("/…")` oder `href="/…"` im Code, die an der Wurzel der Domain landen würden. Assets nur über Vite einbinden, Seitenwechsel nur über den Hash-Router.
+2. **Service Worker:** Er cached die gebaute App. Nach Änderungen immer mit `npm run build` und `npm run preview` im Browser prüfen, auch offline (Neuladen ohne Netz).
+3. **Datenmodell:** Ändert sich die Struktur eines Dokumenttyps, `SCHEMA_VERSION` in `src/shared/model.ts` erhöhen und die Migration in `src/shared/migrate.ts` ergänzen, mit Test.
+4. **Bilder auf iOS:** Safari lehnt Blobs in IndexedDB teilweise ab (beim Schwesterprojekt TripBase am 11.12.2026 bestätigt: „Error preparing Blob/File data“). Alles, was Bilder speichert oder einliest, auf einem echten iPhone prüfen; notfalls als Bytes (ArrayBuffer) speichern.
+5. **Keine Geheimnisse, keine Server-Zugangsdaten** im Repo (öffentlich, Git-Historie bleibt).
+6. **Deutsche Texte:** Alle sichtbaren Texte bleiben Deutsch.
+7. **Kein Server, keine Cloud-Dienste:** Daten verlassen das Gerät nur als Datei, die der Nutzer selbst teilt. Neue Laufzeit-Abhängigkeiten nur nach Absprache.
+8. **Handy zuerst:** Bedienelemente mindestens 44 px, Safe-Area-Abstände (`env(safe-area-inset-*)`) beachten.
+
+## Starten und prüfen
+
+- `npm install`, dann `npm run dev` (http://localhost:5173/Pinch/).
+- `npm run typecheck`, `npm test`, `npm run build`. Vor jedem Pull Request alle drei.
+- `npm run preview` zeigt die gebaute App unter http://localhost:4173/Pinch/.
+- Die Datentests (`test/`) nutzen einen CouchDB-Ersatz (`tools/testcouch.mjs`, `pouchdb-server`). Er fällt weg, sobald der Sync entfernt ist; dann laufen die Tests gegen eine PouchDB im Speicher.
+- Browsertest in der Cloud-Umgebung: Chrome liegt unter `/usr/bin/google-chrome` (z. B. mit `playwright-core` und `executablePath`). Bisher gibt es keinen eingecheckten Browsertest.
+
+## Arbeitsweise
+
+- Eigener Branch, kleine Commits mit kurzer deutscher Beschreibung, Änderungen per Pull Request.
+- Dokumentation gehört als Markdown ins Repo (README, CHANGELOG, `CLAUDE.md`), nicht als PDF oder ZIP.
+- Ehrlich berichten, was getestet wurde und was nicht. Bisher nur Chrome (headless); kein echtes iPhone, keine Safari-Prüfung.
+- Der Nutzer schreibt knappe deutsche Anweisungen und erwartet selbständige Ausführung. Bei größeren Vorhaben erst Optionen vorschlagen und auf das Startsignal warten.

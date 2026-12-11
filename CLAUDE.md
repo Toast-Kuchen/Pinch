@@ -2,18 +2,19 @@
 
 Private Rezeptsammlung als installierbare Web-App (PWA), offline-first, iPhone zuerst, deutsche Oberfläche.
 Live: https://toast-kuchen.github.io/Pinch/ (GitHub Pages aus `main`, per GitHub Actions gebaut; öffentliches Repo – keine Geheimnisse committen).
-Version 1.0.0 (`APP_VERSION` in `src/shared/index.ts`, `version` in `package.json`).
+Version 2.0.0 (`APP_VERSION` in `src/shared/index.ts`, `version` in `package.json`).
 
 ## Ziel und Stand
 
 - Pinch läuft **ohne Server**: kein Raspberry-Pi-Dienst, kein CouchDB, kein Docker, keine Anmeldung. Alle Daten liegen auf dem Gerät. Backup und Abgleich zwischen Telefonen laufen über eine Datei (Export/Import).
-- Das Repo wurde aus dem Programmpaket vom 25.11.2026 übernommen (früher Monorepo mit Backend). **Noch im Frontend, aber überholt:** `src/db/sync.ts` (CouchDB-Sync), `src/lib/api.ts` (Server-API), Anmeldung und Verbindungsabschnitte in `src/pages/Settings.tsx`, Willkommenstext, Server-Import in `src/pages/Import.tsx`, Bildsuche (`ImageSearchSheet.tsx`), automatische Übersetzung. Diese Teile werden im nächsten Schritt entfernt. Neue Funktionen nicht darauf aufbauen.
+- Das Repo wurde aus dem Programmpaket vom 25.11.2026 übernommen (früher Monorepo mit Backend). Seit 2.0.0 sind alle Server-Teile aus dem Frontend entfernt (Sync, Anmeldung, Server-API, Server-Import, Bildsuche, automatische Übersetzung). Es gibt keine Anfragen an `/api` oder `/db` mehr; nicht wieder einbauen.
+- **Heute im Import:** nur Text einfügen (auch für Webseiten per Copy and paste). Foto und PDF folgen (Fahrplan 3). Übersetzung nur von Hand (Vorlage aus dem Original). Der Export (`src/lib/backup.ts`) ist noch die einfache Fassung (ohne Historie).
 - Anforderungen (unverändert): Rezepte, Kategorien, Favoriten, Bilder (jedes Rezept hat mindestens eins), Suche nach Name, Zutaten, Kategorie, Portionsumrechnung ohne das Original zu ändern, Einkaufsliste (pro Telefon, wird nicht abgeglichen), Import aus Text, Foto, PDF und Webseite mit bearbeitbarer Vorschau und Duplikatwarnung, Mehrsprachigkeit (Original bleibt, Übersetzung verknüpft), nichts geht still verloren (Löschvermerke, sichtbare Konflikte).
 
 ## Fahrplan
 
-1. Server-Teile entfernen (siehe oben).
-2. **Abgleich per Datei:** Die Exportdatei enthält pro Dokument die Änderungshistorie (PouchDB-Revisionen) und die Löschvermerke. Beim Einlesen zeigt die App vorab eine Vorschau: neu (ergänzen), Datei ist Fortsetzung der lokalen Fassung (aktualisieren), lokale Fassung ist neuer (nichts tun), beide unabhängig geändert (Differenzansicht der vorhandenen Konfliktansicht), dort gelöscht (nachfragen). Kategorien mit gleichem Namen zusammenführen. Die Einkaufsliste wird nicht abgeglichen. Vorher mit einem kleinen Test zweier Datenbanken absichern. Der heutige Export (`src/lib/backup.ts`) lässt Historie und Löschvermerke weg und überspringt Vorhandenes.
+1. ~~Server-Teile entfernen~~ (erledigt in 2.0.0).
+2. **Abgleich per Datei:** Die Exportdatei enthält pro Dokument die Änderungshistorie (PouchDB-Revisionen) und die Löschvermerke. Beim Einlesen zeigt die App vorab eine Vorschau: neu (ergänzen), Datei ist Fortsetzung der lokalen Fassung (aktualisieren), lokale Fassung ist neuer (nichts tun), beide unabhängig geändert (Differenzansicht der vorhandenen Konfliktansicht), dort gelöscht (nachfragen). Kategorien mit gleichem Namen zusammenführen. Die Einkaufsliste wird nicht abgeglichen. Vorher mit einem kleinen Test zweier Datenbanken absichern (`test/conflicts.test.ts` prüft schon, dass Historie per `new_edits:false` übertragbar ist). Der heutige Export (`src/lib/backup.ts`) lässt Historie und Löschvermerke weg und überspringt Vorhandenes.
 3. **Foto- und PDF-Import im Gerät** (Tesseract.js, pdf.js), wie im Schwesterprojekt TripBase.
 4. **Webseitenimport:** zunächst Text einfügen (Parser `src/shared/recipeText.ts`, schema.org-Auswertung in `src/shared/schemaorg.ts`). Ein Browser darf fremde Seiten nicht selbst abrufen, weitere Wege (iOS-Kurzbefehl, Abruf-Dienst) sind offen.
 
@@ -27,7 +28,7 @@ Version 1.0.0 (`APP_VERSION` in `src/shared/index.ts`, `version` in `package.jso
 
 - React 18, TypeScript (strict), Vite, `vite-plugin-pwa` (Workbox, Update per Hinweis: `registerType: "prompt"`), PouchDB (`pouchdb-browser`) auf IndexedDB, Hash-Routing (`#/…`).
 - `src/shared/` enthält reine Funktionen ohne Seiteneffekte und wird als `@rezept/shared` importiert (Alias in `vite.config.ts` und `tsconfig.json`). Dort liegen auch deren Tests.
-- Datenbankschicht: `src/db/` (`ops.ts` Schreiboperationen, `store.ts` Zustand, `conflicts.ts`, `local.ts`). Dokumenttypen: `recipe:`, `category:`, `image:`, `shop:`, `translation:` (Präfix der `_id`). Bilder sind PouchDB-Anhänge (Original max. 1600 px, Vorschau 400 px, beides JPEG).
+- Datenbankschicht: `src/db/` (`ops.ts` Schreiboperationen, `store.ts` Zustand, `conflicts.ts`, `local.ts`, `types.ts`). Dokumenttypen: `recipe:`, `category:`, `image:`, `shop:`, `translation:` (Präfix der `_id`). Bilder sind PouchDB-Anhänge (Original max. 1600 px, Vorschau 400 px, beides JPEG).
 
 ## Regeln, die leicht übersehen werden
 
@@ -45,7 +46,7 @@ Version 1.0.0 (`APP_VERSION` in `src/shared/index.ts`, `version` in `package.jso
 - `npm install`, dann `npm run dev` (http://localhost:5173/Pinch/).
 - `npm run typecheck`, `npm test`, `npm run build`. Vor jedem Pull Request alle drei.
 - `npm run preview` zeigt die gebaute App unter http://localhost:4173/Pinch/.
-- Die Datentests (`test/`) nutzen einen CouchDB-Ersatz (`tools/testcouch.mjs`, `pouchdb-server`). Er fällt weg, sobald der Sync entfernt ist; dann laufen die Tests gegen eine PouchDB im Speicher.
+- Die Datentests (`test/`) laufen gegen PouchDB im Arbeitsspeicher (`test/helpers.ts`, Pakete `pouchdb-core`, `pouchdb-adapter-memory`, `pouchdb-mapreduce`, `pouchdb-replication` nur als Entwicklungsabhängigkeit). Zwei solcher Datenbanken lassen sich mit `a.sync(b)` abgleichen.
 - Browsertest in der Cloud-Umgebung: Chrome liegt unter `/usr/bin/google-chrome` (z. B. mit `playwright-core` und `executablePath`). Bisher gibt es keinen eingecheckten Browsertest.
 
 ## Arbeitsweise

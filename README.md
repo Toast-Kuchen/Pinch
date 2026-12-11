@@ -4,7 +4,7 @@ Private Rezeptsammlung als Progressive Web App (PWA): React und TypeScript, die 
 
 **Live:** https://toast-kuchen.github.io/Pinch/ (GitHub Pages, gebaut aus `main`)
 
-> **Stand (Version 1.0.0, Übernahme):** Die App stammt aus dem Programmpaket vom 25.11.2026 und ist hier erstmals lauffähig. Der Server-Teil (Anmeldung, Sync, Import per Server, Bildsuche, Übersetzung) war nie Teil dieses Repos und wird auch nicht mehr gebraucht. Der Code dafür steckt noch im Frontend und wird in einem Folgeschritt entfernt (Details unter „Fahrplan“). Bis dahin zeigt die App Hinweise wie „Nicht angemeldet“, die man ignorieren kann.
+> **Stand (Version 2.0.0):** Pinch läuft komplett ohne Server. Alle Daten liegen auf dem Gerät, Anmeldung, Sync, Server-Import, Bildsuche und automatische Übersetzung sind entfernt. Sichern und Rezepte auf ein anderes Gerät bringen geht über eine Datei; der echte Abgleich zweier Telefone (Änderungen vergleichen) kommt als Nächstes (siehe „Fahrplan“).
 
 ## Funktionen
 
@@ -12,8 +12,8 @@ Private Rezeptsammlung als Progressive Web App (PWA): React und TypeScript, die 
 - Suche nach Name, Zutat (auch mehrere), Kategorie, Favoriten
 - Portionsumrechnung (das gespeicherte Original bleibt unverändert)
 - Einkaufsliste (zusammenführen, abhaken)
-- Rezept aus eingefügtem Text übernehmen (mit Vorschau und Duplikatwarnung)
-- Mehrsprachig: Original bleibt, Übersetzung verknüpft und umschaltbar
+- Rezept aus eingefügtem Text übernehmen, auch von Webseiten per Copy and paste (mit Vorschau und Duplikatwarnung)
+- Mehrsprachig: Original bleibt, Übersetzung (von Hand) verknüpft und umschaltbar
 - Sicherung als Datei und Einlesen (ergänzt nur fehlende Einträge)
 - Installierbar auf dem Home-Bildschirm, mit Update-Hinweis
 
@@ -40,22 +40,21 @@ Die App läuft in einem Unterordner (`/Pinch/`). Wer die App lokal öffnet, muss
 
 | Pfad | Inhalt |
 |---|---|
-| `src/` | App: `pages/`, `components/`, `db/` (PouchDB, Operationen, Konflikte, Sync), `lib/`, `main.tsx`, `styles.css` |
+| `src/` | App: `pages/`, `components/`, `db/` (PouchDB, Operationen, Konflikte), `lib/`, `main.tsx`, `styles.css` |
 | `src/shared/` | reine Funktionen ohne Seiteneffekte (Datenmodell, Mengen und Einheiten, Skalierung, Suche, Einkaufsliste, Duplikate, Text-Parser, schema.org, Konfliktvergleich) mit eigenen Tests; Import als `@rezept/shared` |
 | `public/` | Symbole und Favicon |
-| `test/` | Datentests der Datenbankschicht (laufen gegen einen CouchDB-Ersatz aus `tools/testcouch.mjs`) |
-| `tools/` | Testhilfen |
+| `test/` | Datentests der Datenbankschicht (laufen gegen PouchDB im Arbeitsspeicher, ohne Browser und Server) |
 | `CLAUDE.md` | Arbeitsregeln für Claude Code |
 
 ## Teststand
 
-Geprüft in einer Linux-Umgebung: Typprüfung, 108 Tests (88 Bibliothek, 11 Daten, 9 Sync), Produktions-Build und ein Browsertest in Chrome unter `/Pinch/` (Start, Rezept mit Bild speichern, Neuladen, Service Worker, Neuladen ohne Netz). **Nicht geprüft:** iPhone und Safari, Installation auf dem Home-Bildschirm, größere Sammlungen.
+Geprüft in einer Linux-Umgebung: Typprüfung, 107 Tests (88 Bibliothek, 11 Daten, 8 Abgleich und Konflikte zwischen zwei Datenbanken), Produktions-Build und ein Browsertest in Chrome unter `/Pinch/` (Rezept mit Bild speichern, Import aus Text mit Duplikatwarnung, Sicherung herunterladen, alle Daten löschen, Sicherung einlesen, Bild wieder da, Service Worker, Neuladen ohne Netz, keine Anfragen an `/api` oder `/db`). **Nicht geprüft:** iPhone und Safari, Installation auf dem Home-Bildschirm, Bilder speichern auf iOS, größere Sammlungen.
 
 ## Fahrplan
 
 Pinch läuft künftig ganz ohne Server. Backup und Abgleich zwischen Telefonen laufen über eine Datei:
 
-1. Server-Teile entfernen (Sync, Anmeldung, Server-Import, Bildsuche, automatische Übersetzung), Texte anpassen.
+1. ~~Server-Teile entfernen~~ (erledigt in 2.0.0).
 2. Export und Import mit Änderungshistorie: neue Rezepte ergänzen, geänderte mit Differenzen zeigen, Löschungen nachfragen. Die Einkaufsliste bleibt pro Telefon.
 3. Foto- und PDF-Import direkt im Gerät (Texterkennung lokal).
-4. Webseitenimport per eingefügtem Text, danach weitere Wege.
+4. Webseitenimport: heute per eingefügtem Text, den Parser mit echten Beispielen schärfen, danach weitere Wege.

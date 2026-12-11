@@ -12,7 +12,7 @@ import type { DeviceInfo } from "./local.js";
 
 export class ConflictError extends Error {
   constructor() {
-    super("Das Rezept wurde in der Zwischenzeit geändert (z. B. durch Synchronisation). Bitte neu laden.");
+    super("Das Rezept wurde in der Zwischenzeit geändert (z. B. in einem anderen Fenster). Bitte neu laden.");
   }
 }
 

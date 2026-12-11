@@ -91,7 +91,7 @@ export function Shopping() {
 
       {dupes > 0 && (
         <div className="banner info" role="status">
-          <span>Gleiche Zutaten stehen mehrfach auf der Liste (z. B. nach der Synchronisation von zwei Geräten).</span>
+          <span>Gleiche Zutaten stehen mehrfach auf der Liste.</span>
           <button className="btn small-btn" onClick={() => void merge()}>Zusammenführen</button>
         </div>
       )}

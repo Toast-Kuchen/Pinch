@@ -7,10 +7,8 @@ import { actions } from "../db/actions.js";
 import { ConflictError, type PreparedImage } from "../db/ops.js";
 import { clearEditorDraft, getDeviceInfo, loadEditorDraft, saveEditorDraft, useApp } from "../db/store.js";
 import { Chip, Icon, IconButton, Img, Sheet, Spinner, confirmDialog, toast } from "../components/index.js";
-import { api } from "../lib/api.js";
 import { LANGS } from "../lib/format.js";
 import { prepareImage } from "../lib/images.js";
-import { ImageSearchSheet } from "./ImageSearchSheet.js";
 
 export interface GalleryItem {
   key: string;
@@ -26,7 +24,6 @@ export interface RecipeFormProps {
   /** Schlüssel für den automatisch gesicherten Entwurf */
   draftKey: string;
   initialImages?: { prepared: PreparedImage; source: ImageSource }[];
-  webImages?: { urls: string[]; pageUrl: string; title?: string };
   banner?: ReactNode;
   onSaved: (r: RecipeDoc) => void;
   onCancel: () => void;
@@ -59,7 +56,6 @@ export function RecipeForm(props: RecipeFormProps) {
   const [more, setMore] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
   const [offerRestore, setOfferRestore] = useState<{ savedAt: string; recipe: RecipeDoc } | null>(null);
   const [conflictDlg, setConflictDlg] = useState(false);
   const [busyImg, setBusyImg] = useState(false);
@@ -173,18 +169,6 @@ export function RecipeForm(props: RecipeFormProps) {
     setBusyImg(true);
     try {
       for (const f of files) await addImageBlob(f, { kind });
-    } catch (e) {
-      toast((e as Error).message, "error");
-    } finally {
-      setBusyImg(false);
-    }
-  };
-  const addWebImage = async (url: string) => {
-    setBusyImg(true);
-    try {
-      const blob = await api.fetchImage(url);
-      await addImageBlob(blob, { kind: "web", url, ...(props.webImages?.pageUrl ? { pageUrl: props.webImages.pageUrl } : {}), ...(props.webImages?.title ? { title: props.webImages.title } : {}) });
-      toast("Bild übernommen. Bitte die Nutzungsrechte der Webseite beachten.", "ok");
     } catch (e) {
       toast((e as Error).message, "error");
     } finally {
@@ -427,22 +411,8 @@ export function RecipeForm(props: RecipeFormProps) {
           <label className="btn file-btn"><Icon name="image" size={18} /> Aus Fotos wählen
             <input type="file" accept="image/*" multiple hidden data-testid="image-input" onChange={(e) => { void onFiles(e.target.files, "upload"); e.target.value = ""; }} />
           </label>
-          <button type="button" className="btn" onClick={() => setSearchOpen(true)}><Icon name="search" size={18} /> Bild suchen</button>
           {busyImg && <Spinner label="Verarbeite Bild …" />}
         </div>
-        {props.webImages && props.webImages.urls.length > 0 && (
-          <div className="card">
-            <div className="label">Bilder der Webseite</div>
-            <div className="row wrap">
-              {props.webImages.urls.slice(0, 4).map((u) => (
-                <button type="button" key={u} className="hit-btn" onClick={() => void addWebImage(u)} aria-label="Dieses Bild übernehmen">
-                  <img src={`/api/images/fetch?url=${encodeURIComponent(u)}`} alt="Bild von der Webseite" loading="lazy" />
-                </button>
-              ))}
-            </div>
-            <p className="muted small">Bilder von Webseiten sind urheberrechtlich geschützt – nur für den privaten Gebrauch übernehmen.</p>
-          </div>
-        )}
       </section>
 
       <div className="field">
@@ -467,10 +437,9 @@ export function RecipeForm(props: RecipeFormProps) {
       </div>
     </form>
 
-      {searchOpen && <ImageSearchSheet initialQuery={r.title} onClose={() => setSearchOpen(false)} onPick={addImageBlob} />}
       {conflictDlg && (
         <Sheet title="Rezept wurde inzwischen geändert" onClose={() => setConflictDlg(false)}>
-          <p>Dieses Rezept wurde in der Zwischenzeit geändert – zum Beispiel auf einem anderen Gerät und per Synchronisation hierher gekommen. Damit nichts überschrieben wird, hast du drei Möglichkeiten:</p>
+          <p>Dieses Rezept wurde in der Zwischenzeit geändert – zum Beispiel in einem anderen Fenster oder durch das Einlesen einer Sicherung. Damit nichts überschrieben wird, hast du drei Möglichkeiten:</p>
           <div className="col">
             <button type="button" className="btn primary" onClick={() => { setConflictDlg(false); void save({ asCopy: true }); }}>Meine Fassung als neues Rezept speichern</button>
             <button type="button" className="btn" onClick={() => { void clearEditorDraft(); props.onCancel(); }}>Meine Änderungen verwerfen und die aktuelle Fassung laden</button>

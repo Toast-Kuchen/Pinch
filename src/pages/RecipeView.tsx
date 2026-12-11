@@ -1,26 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  draftsFromIngredients, scaleIngredients, translatableTexts, translationOutdated, translationParts, formatAmount,
+  draftsFromIngredients, scaleIngredients, translationOutdated, formatAmount,
   type RecipeDoc, type TranslationDoc,
 } from "@rezept/shared";
 import { actions } from "../db/actions.js";
 import { categoryName, useApp } from "../db/store.js";
 import { Chip, Empty, Header, Icon, IconButton, Img, Sheet, Spinner, Stepper, confirmDialog, toast } from "../components/index.js";
-import { ApiError, api, type Capabilities } from "../lib/api.js";
 import { fmtDateTime, fmtMinutes, langName } from "../lib/format.js";
 import { imageUrl } from "../lib/images.js";
 import { recipeAsText } from "../lib/recipeText.js";
 import { href, navigate } from "../lib/router.js";
 import { TranslationEditor } from "./TranslationEditor.js";
-
-let capsCache: Promise<Capabilities | null> | null = null;
-function getCaps(): Promise<Capabilities | null> {
-  capsCache ??= api.capabilities().catch(() => {
-    capsCache = null;
-    return null;
-  });
-  return capsCache;
-}
 
 function useWakeLock(on: boolean): void {
   useEffect(() => {
@@ -78,7 +68,7 @@ export function RecipeView({ id }: { id: string }) {
       <div className="page">
         <Header title="Rezept" back={href()} />
         <Empty icon="search" title={app.ready ? "Rezept nicht gefunden" : "Lade …"}>
-          <p className="muted">Es wurde gelöscht oder noch nicht auf dieses Gerät synchronisiert.</p>
+          <p className="muted">Es wurde gelöscht oder es gibt es auf diesem Gerät nicht.</p>
           <a className="btn" href={href()}>Zur Übersicht</a>
         </Empty>
       </div>
@@ -111,7 +101,7 @@ export function RecipeView({ id }: { id: string }) {
   };
 
   const remove = async () => {
-    const ok = await confirmDialog(`„${recipe.title}“ wird auf diesem Gerät und – nach der Synchronisation – auch auf allen anderen Geräten gelöscht.\n\nDas lässt sich nur über eine Sicherung zurückholen.`, {
+    const ok = await confirmDialog(`„${recipe.title}“ wird von diesem Gerät gelöscht.\n\nDas lässt sich nur über eine Sicherungsdatei zurückholen.`, {
       title: "Rezept löschen?", confirmLabel: "Löschen", danger: true,
     });
     if (!ok) return;
@@ -374,46 +364,32 @@ function ShopSheet({ recipe, scaled, tr, onClose }: { recipe: RecipeDoc; scaled:
 }
 
 function TranslateSheet({ recipe, onClose, onCreated }: { recipe: RecipeDoc; onClose: () => void; onCreated: (t: TranslationDoc) => void }) {
-  const [caps, setCaps] = useState<Capabilities | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => { void getCaps().then(setCaps); }, []);
 
-  const create = async (auto: boolean) => {
+  const create = async () => {
     setBusy(true);
     setError(null);
     try {
-      let parts: Partial<TranslationDoc> = {};
-      let provider: string | undefined;
-      if (auto) {
-        const r = await api.translate(translatableTexts(recipe), recipe.language, "de");
-        parts = { ...translationParts(recipe, r.translations), auto: true };
-        provider = r.provider;
-      }
-      const t = actions.newTranslation(recipe, "de", { ...parts, ...(provider ? { provider } : {}) });
+      const t = actions.newTranslation(recipe, "de");
       const saved = await actions.saveTranslation(t);
-      toast(auto ? "Übersetzung erstellt – bitte prüfen." : "Vorlage angelegt – bitte übersetzen.", "ok");
+      toast("Vorlage angelegt – bitte übersetzen.", "ok");
       onCreated(saved);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : (e as Error).message);
+      setError((e as Error).message);
     } finally {
       setBusy(false);
     }
   };
 
-  const canAuto = !!caps?.translate.available;
   return (
     <Sheet title="Ins Deutsche übersetzen" onClose={onClose}>
       <p>Die Übersetzung wird <strong>zusätzlich</strong> zum Original gespeichert. Das Original bleibt unverändert und jederzeit umschaltbar.</p>
-      {caps === undefined && <Spinner label="Prüfe Server …" />}
-      {caps === null && <p className="muted">Der Server ist gerade nicht erreichbar – automatische Übersetzung braucht eine Verbindung zum Heimserver. Du kannst die Übersetzung auch von Hand anlegen.</p>}
-      {caps && !canAuto && <p className="muted">Auf dem Server ist keine automatische Übersetzung eingerichtet (optional, siehe Installationsanleitung). Du kannst die Übersetzung von Hand anlegen.</p>}
+      <p className="muted">Du übersetzt von Hand: Die App legt eine Vorlage mit dem Originaltext an, die du Zeile für Zeile ersetzt.</p>
       {error && <p className="error-text" role="alert">{error}</p>}
       <div className="col">
-        <button className="btn primary" disabled={!canAuto || busy} onClick={() => void create(true)}>{busy ? "Übersetze …" : "Automatisch übersetzen (Server)"}</button>
-        <button className="btn" disabled={busy} onClick={() => void create(false)}>Von Hand übersetzen (Vorlage aus Original)</button>
+        <button className="btn primary" disabled={busy} onClick={() => void create()}>Vorlage aus Original anlegen</button>
       </div>
-      <p className="muted small">Automatische Übersetzungen können Fehler enthalten – du kannst sie danach bearbeiten.</p>
     </Sheet>
   );
 }

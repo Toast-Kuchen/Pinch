@@ -6,19 +6,12 @@ export function openLocalDb(name: string = DB_NAME): DB {
   return new PouchDB(name, { auto_compaction: true });
 }
 
-export function openRemoteDb(origin: string = location.origin): DB {
-  return new PouchDB(`${origin}/db/${DB_NAME}`, {
-    skip_setup: true,
-    fetch: (url, opts) => fetch(url as string, { ...(opts as RequestInit), credentials: "include" }),
-  });
-}
-
 export interface DeviceInfo {
   id: string;
   name: string;
 }
 
-/** Eindeutige, nicht replizierte Geräte-ID (_local-Dokumente werden nie synchronisiert). */
+/** Eindeutige Geräte-ID (_local-Dokumente werden weder repliziert noch exportiert). */
 export async function getDevice(db: DB): Promise<DeviceInfo> {
   try {
     const d = await db.get("_local/device");

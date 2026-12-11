@@ -1,16 +1,15 @@
 /**
- * Zentraler App-Speicher: hält die lokale Kopie aller Daten im Arbeitsspeicher (schnelle Suche, offline),
- * beobachtet die lokale Datenbank und steuert die Synchronisation.
+ * Zentraler App-Speicher: hält alle Daten des Geräts im Arbeitsspeicher (schnelle Suche, offline)
+ * und beobachtet die lokale Datenbank. Es gibt keinen Server; Daten verlassen das Gerät nur als Datei.
  */
 import { useSyncExternalStore } from "react";
 import {
   buildIndex, type CategoryDoc, type ImageDoc, type IndexEntry, type RecipeDoc, type ShopItemDoc, type TranslationDoc,
 } from "@rezept/shared";
 import { autoResolveIdentical, findConflicts } from "./conflicts.js";
-import { getDevice, openLocalDb, openRemoteDb, setDeviceName, type DeviceInfo } from "./local.js";
+import { getDevice, openLocalDb, setDeviceName, type DeviceInfo } from "./local.js";
 import { loadAll } from "./ops.js";
-import { SyncManager, checkSession, login as doLogin, logout as doLogout } from "./sync.js";
-import type { ConflictInfo, DB, SyncStatus } from "./types.js";
+import type { ConflictInfo, DB } from "./types.js";
 
 export interface Prefs {
   welcomeSeen: boolean;
@@ -33,10 +32,6 @@ export interface AppState {
   images: Map<string, ImageDoc>;
   index: IndexEntry[];
   conflicts: ConflictInfo[];
-  sync: SyncStatus;
-  /** true = angemeldet, false = nicht angemeldet, "offline" = Server nicht erreichbar, null = noch unbekannt */
-  session: boolean | "offline" | null;
-  online: boolean;
   storage: StorageInfo;
   prefs: Prefs;
   /** Neue App-Version steht bereit */
@@ -54,9 +49,6 @@ const initial: AppState = {
   images: new Map(),
   index: [],
   conflicts: [],
-  sync: { state: "idle", lastSyncAt: null, message: "Noch nicht synchronisiert", pending: 0 },
-  session: null,
-  online: typeof navigator === "undefined" ? true : navigator.onLine,
   storage: { persisted: null, usage: null, quota: null },
   prefs: { welcomeSeen: false },
   updateReady: false,
@@ -80,8 +72,6 @@ export const useApp = (): AppState => useSyncExternalStore(subscribe, getState, 
 // ---------------------------------------------------------------------------
 
 let local: DB | null = null;
-let remote: DB | null = null;
-let sync: SyncManager | null = null;
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 let refreshing: Promise<void> | null = null;
 let refreshAgain = false;
@@ -94,32 +84,14 @@ export function getLocal(): DB {
 export const getDeviceInfo = (): DeviceInfo => state.device;
 
 export interface InitOptions {
+  /** In Tests: eine vorhandene Datenbank statt der Browser-Datenbank verwenden */
   local?: DB;
-  remote?: DB;
-  origin?: string;
-  /** In Tests: keine Browser-Ereignisse (visibilitychange …) registrieren */
-  noBrowserEvents?: boolean;
-  checkAuth?: () => Promise<boolean | "offline">;
 }
 
 export async function init(opts: InitOptions = {}): Promise<void> {
   try {
     local = opts.local ?? openLocalDb();
     const device = await getDevice(local);
-    remote = opts.remote ?? openRemoteDb(opts.origin);
-    const origin = opts.origin ?? "";
-    const check = opts.checkAuth ?? (() => checkSession(origin));
-    sync = new SyncManager({
-      local,
-      remote,
-      checkAuth: async () => {
-        const r = await check();
-        set({ session: r });
-        return r;
-      },
-      onStatus: (s) => set({ sync: s }),
-      onChange: scheduleRefresh,
-    });
     const prefs = await readPrefs();
     set({ device, prefs });
     await refresh();
@@ -127,31 +99,8 @@ export async function init(opts: InitOptions = {}): Promise<void> {
     const ch = local.changes({ since: "now", live: true }).on("change", scheduleRefresh);
     cleanup.push(() => ch.cancel());
 
-    if (!opts.noBrowserEvents) {
-      const onVis = () => {
-        if (document.visibilityState === "visible") void startSync();
-        else sync?.stop("Pausiert (App im Hintergrund)");
-      };
-      const onOnline = () => {
-        set({ online: true });
-        void startSync();
-      };
-      const onOffline = () => {
-        set({ online: false });
-        sync?.stop("Offline");
-      };
-      document.addEventListener("visibilitychange", onVis);
-      window.addEventListener("online", onOnline);
-      window.addEventListener("offline", onOffline);
-      cleanup.push(() => {
-        document.removeEventListener("visibilitychange", onVis);
-        window.removeEventListener("online", onOnline);
-        window.removeEventListener("offline", onOffline);
-      });
-    }
     set({ ready: true });
     void refreshStorage(true);
-    if (navigator.onLine !== false) void startSync();
   } catch (e) {
     set({ error: `Die lokale Datenbank konnte nicht geöffnet werden: ${(e as Error).message}`, ready: true });
   }
@@ -160,8 +109,6 @@ export async function init(opts: InitOptions = {}): Promise<void> {
 export async function shutdown(): Promise<void> {
   cleanup.forEach((f) => f());
   cleanup = [];
-  sync?.stop();
-  sync = null;
   if (refreshTimer) clearTimeout(refreshTimer);
   refreshTimer = null;
 }
@@ -214,7 +161,7 @@ export function refresh(): Promise<void> {
   return refreshing;
 }
 
-// ---- Einstellungen (nur lokal, werden nicht synchronisiert) ----
+// ---- Einstellungen (nur lokal, werden nicht exportiert) ----
 
 async function readPrefs(): Promise<Prefs> {
   try {
@@ -238,7 +185,7 @@ export async function setPrefs(p: Partial<Prefs>): Promise<void> {
   set({ prefs: next });
 }
 
-// ---- Entwurf des Rezept-Editors (überlebt App-Neustarts auf iOS; wird nicht synchronisiert) ----
+// ---- Entwurf des Rezept-Editors (überlebt App-Neustarts auf iOS; wird nicht exportiert) ----
 
 export interface EditorDraft {
   recipeId: string;
@@ -275,30 +222,7 @@ export async function clearEditorDraft(): Promise<void> {
   }
 }
 
-// ---- Synchronisation, Anmeldung ----
-
-export async function startSync(): Promise<void> {
-  await sync?.start();
-}
-
-export async function syncNow(): Promise<{ pulled: number; pushed: number }> {
-  if (!sync) throw new Error("Synchronisation nicht bereit.");
-  const r = await sync.syncOnce();
-  await refresh();
-  return r;
-}
-
-export async function login(name: string, password: string): Promise<void> {
-  await doLogin(name.trim(), password);
-  set({ session: true });
-  await sync?.restart();
-}
-
-export async function logout(): Promise<void> {
-  sync?.stop();
-  await doLogout();
-  set({ session: false, sync: { ...state.sync, state: "auth", message: "Abgemeldet – Änderungen bleiben lokal." } });
-}
+// ---- Gerät ----
 
 export async function renameDevice(name: string): Promise<void> {
   set({ device: await setDeviceName(getLocal(), name) });
@@ -332,9 +256,8 @@ export function setUpdateReady(v: boolean): void {
   set({ updateReady: v });
 }
 
-/** Löscht NUR die lokale Kopie auf diesem Gerät (Server-Daten bleiben unberührt). */
-export async function resetLocalCopy(): Promise<void> {
-  sync?.stop();
+/** Löscht ALLE Daten auf diesem Gerät unwiderruflich (nur eine Sicherungsdatei holt sie zurück). */
+export async function deleteAllData(): Promise<void> {
   const db = getLocal();
   await db.destroy();
   local = null;

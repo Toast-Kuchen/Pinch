@@ -13,23 +13,16 @@ import { Settings } from "./pages/Settings.js";
 import { Shopping } from "./pages/Shopping.js";
 import { Welcome } from "./pages/Welcome.js";
 
-function Tab({ to, icon, label, active, badge, children }: { to: string; icon: IconName; label: string; active: boolean; badge?: number; children?: ReactNode }) {
+function Tab({ to, icon, label, active, badge }: { to: string; icon: IconName; label: string; active: boolean; badge?: number }) {
   return (
     <a className={`tab ${active ? "on" : ""}`} href={to} aria-current={active ? "page" : undefined} data-testid={`nav-${label.toLowerCase()}`}>
       <span className="tab-icon">
         <Icon name={icon} size={24} />
         {badge ? <span className="badge" aria-label={`${badge} offen`}>{badge > 99 ? "99+" : badge}</span> : null}
-        {children}
       </span>
       <span>{label}</span>
     </a>
   );
-}
-
-function SyncDot() {
-  const { sync } = useApp();
-  const cls = sync.state === "synced" ? "ok" : sync.state === "syncing" || sync.state === "starting" ? "busy" : sync.state === "error" ? "bad" : sync.state === "idle" || sync.state === "paused" ? "idle" : "warn";
-  return <span className={`sync-dot ${cls}`} role="img" aria-label={`Synchronisation: ${sync.message}`} title={sync.message} />;
 }
 
 function Banners() {
@@ -46,31 +39,8 @@ function Banners() {
     items.push(
       <div key="conf" className="status warn" role="alert">
         <Icon name="warn" size={18} />
-        <span>{app.conflicts.length === 1 ? "1 Konflikt" : `${app.conflicts.length} Konflikte`}: gleichzeitige Änderungen auf mehreren Geräten.</span>
+        <span>{app.conflicts.length === 1 ? "1 Konflikt" : `${app.conflicts.length} Konflikte`}: dasselbe Rezept liegt in zwei verschiedenen Fassungen vor.</span>
         <a className="btn small-btn" href={href("konflikte")}>Prüfen</a>
-      </div>,
-    );
-  if (app.sync.state === "offline" || !app.online)
-    items.push(
-      <div key="off" className="status" role="status">
-        <Icon name="cloudoff" size={18} />
-        <span>Offline – alles funktioniert weiter, Änderungen werden später übertragen.</span>
-      </div>,
-    );
-  else if (app.sync.state === "auth" && app.session !== true)
-    items.push(
-      <div key="auth" className="status" role="status">
-        <Icon name="warn" size={18} />
-        <span>Nicht angemeldet – Änderungen bleiben vorerst nur auf diesem Gerät.</span>
-        <a className="btn small-btn" href={href("einstellungen")}>Anmelden</a>
-      </div>,
-    );
-  else if (app.sync.state === "error")
-    items.push(
-      <div key="err" className="status warn" role="alert">
-        <Icon name="warn" size={18} />
-        <span>{app.sync.message}</span>
-        <a className="btn small-btn" href={href("einstellungen")}>Details</a>
       </div>,
     );
   return items.length ? <div className="statuses">{items}</div> : null;
@@ -159,7 +129,7 @@ export function App() {
           <Tab to={href()} icon="book" label="Rezepte" active={tab === "rezepte"} />
           <Tab to={href("einkauf")} icon="cart" label="Einkauf" active={tab === "einkauf"} {...(open ? { badge: open } : {})} />
           <Tab to={href("import")} icon="download" label="Import" active={tab === "import"} />
-          <Tab to={href("einstellungen")} icon="sliders" label="Mehr" active={tab === "einstellungen"}><SyncDot /></Tab>
+          <Tab to={href("einstellungen")} icon="sliders" label="Mehr" active={tab === "einstellungen"} />
         </div>
       </nav>
       <ToastHost />

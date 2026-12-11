@@ -63,12 +63,11 @@ export function RecipeList() {
 
       {total === 0 ? (
         <Empty icon="book" title="Noch keine Rezepte">
-          <p className="muted">Lege dein erstes Rezept an oder importiere eines aus Foto, PDF, Webseite oder Text.</p>
+          <p className="muted">Lege dein erstes Rezept an oder importiere eines aus eingefügtem Text.</p>
           <div className="row center">
             <a className="btn primary" href={href("neu")}>Rezept anlegen</a>
             <a className="btn" href={href("import")}>Importieren</a>
           </div>
-          {app.session !== true && <p className="muted small">Hast du schon Rezepte auf dem Heimserver? Melde dich unter <a href={href("einstellungen")}>Einstellungen</a> an – sie werden dann auf dieses Gerät geladen.</p>}
         </Empty>
       ) : (
         <>

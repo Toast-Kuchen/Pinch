@@ -1,4 +1,4 @@
-/** Lokale Sicherung als JSON-Datei (unabhängig vom Server – zusätzliche Sicherheit, vor allem auf iPhone/iPad). */
+/** Sicherung als JSON-Datei: Backup und (vorerst einfacher) Weg, Rezepte auf ein anderes Gerät zu bringen. */
 import { APP_VERSION, SCHEMA_VERSION } from "@rezept/shared";
 import { getDeviceInfo, getLocal, refresh } from "../db/store.js";
 

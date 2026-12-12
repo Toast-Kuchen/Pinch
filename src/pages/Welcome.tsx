@@ -16,34 +16,26 @@ export function Welcome() {
       <p>Deine private Rezeptsammlung. Sie liegt <strong>komplett auf diesem Gerät</strong> – du kannst Rezepte auch ohne Netz öffnen, suchen, umrechnen und die Einkaufsliste im Laden benutzen.</p>
       <ol className="welcome-steps">
         <li>
-          <Icon name="cloud" />
-          <div>
-            <strong>Mit dem Heimserver abgleichen</strong>
-            <p className="muted">Öffne im Heimnetz die <a href={href("einstellungen")}>Einstellungen</a> und melde dich an. Danach werden Rezepte automatisch zwischen deinen Geräten abgeglichen, solange die App geöffnet ist.</p>
-          </div>
-        </li>
-        <li>
           <Icon name="download" />
           <div>
             <strong>App installieren</strong>
             {ios ? (
-              <p className="muted">{isStandalone() ? "Du nutzt die App bereits vom Home-Bildschirm. Sehr gut!" : "Tippe in Safari unten auf Teilen (Quadrat mit Pfeil) und wähle „Zum Home-Bildschirm“. Nur so bleiben die Daten dauerhaft erhalten."}</p>
+              <p className="muted">{isStandalone() ? "Du nutzt die App bereits vom Home-Bildschirm. Sehr gut!" : "Tippe in Safari unten auf Teilen (Quadrat mit Pfeil) und wähle „Zum Home-Bildschirm“. Lege Rezepte erst danach an – im Safari-Tab und in der installierten App sind die Daten getrennt."}</p>
             ) : (
               <p className="muted">Im Browser-Menü findest du „App installieren“ bzw. „Zum Startbildschirm hinzufügen“.</p>
             )}
           </div>
         </li>
         <li>
-          <Icon name="warn" />
+          <Icon name="file" />
           <div>
-            <strong>Konflikte siehst du – nichts geht still verloren</strong>
-            <p className="muted">Wird dasselbe Rezept auf zwei Geräten gleichzeitig geändert, zeigt die App beide Fassungen und du entscheidest.</p>
+            <strong>Regelmäßig sichern</strong>
+            <p className="muted">Es gibt keinen Server. Unter <a href={href("einstellungen")}>Mehr</a> sicherst du alle Rezepte und Bilder als Datei und legst sie z. B. in iCloud Drive oder auf dem NAS ab.</p>
           </div>
         </li>
       </ol>
       <div className="row">
         <button className="btn primary" onClick={() => void done()} data-testid="welcome-done">Los geht’s</button>
-        <a className="btn" href={href("einstellungen")} onClick={() => void setPrefs({ welcomeSeen: true })}>Jetzt anmelden</a>
       </div>
       {!app.prefs.welcomeSeen && <p className="muted small">Diese Einführung erscheint nur einmal.</p>}
     </div>

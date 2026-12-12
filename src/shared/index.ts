@@ -14,8 +14,6 @@ export * from "./conflicts.js";
 export * from "./migrate.js";
 export * from "./translation.js";
 
-/** Name der zentralen Datenbank (lokal und auf dem Server). */
+/** Name der lokalen Datenbank auf dem Gerät. */
 export const DB_NAME = "rezepte";
-/** Version der HTTP-API des Backends. */
-export const API_VERSION = 1;
-export const APP_VERSION = "1.0.0";
+export const APP_VERSION = "2.0.1";

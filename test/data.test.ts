@@ -1,16 +1,10 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { emptyRecipe, newItemId, planAddToList, type RecipeDoc } from "@rezept/shared";
 import {
   addCategory, addImage, addManualShopItem, addToShopping, ConflictError, deleteCategory, deleteRecipe, getImageBlob, loadAll,
   mergeShoppingDuplicates, newTranslation, removeImage, removeShopItems, renameCategory, saveRecipe, saveTranslation, toggleFavorite, toggleShopItem, updateDoc,
 } from "../src/db/ops.js";
-import { devA, memDb, startCouch, type TestCouch } from "./helpers.js";
-
-let c: TestCouch;
-beforeAll(async () => {
-  c = await startCouch();
-});
-afterAll(async () => c.stop());
+import { devA, memDb } from "./helpers.js";
 
 function recipe(title: string): RecipeDoc {
   const r = emptyRecipe(devA.id);
@@ -25,7 +19,7 @@ function recipe(title: string): RecipeDoc {
 
 describe("Rezepte anlegen, bearbeiten, löschen", () => {
   it("speichert, lädt und bearbeitet", async () => {
-    const db = memDb(c);
+    const db = memDb();
     const saved = await saveRecipe(db, recipe("Kuchen"), devA);
     expect(saved._rev).toMatch(/^1-/);
     const all = await loadAll(db);
@@ -36,24 +30,24 @@ describe("Rezepte anlegen, bearbeiten, löschen", () => {
     expect((await db.get(saved._id)).title).toBe("Käsekuchen");
   });
   it("validiert Eingaben", async () => {
-    const db = memDb(c);
+    const db = memDb();
     await expect(saveRecipe(db, recipe("  "), devA)).rejects.toThrow(/Titel/);
   });
   it("meldet Bearbeitungskonflikt statt still zu überschreiben", async () => {
-    const db = memDb(c);
+    const db = memDb();
     const saved = await saveRecipe(db, recipe("A"), devA);
     await saveRecipe(db, { ...saved, title: "B" }, devA); // anderer Stand dazwischen
     await expect(saveRecipe(db, { ...saved, title: "C" }, devA)).rejects.toBeInstanceOf(ConflictError);
     expect((await db.get(saved._id)).title).toBe("B");
   });
   it("Favorit umschalten", async () => {
-    const db = memDb(c);
+    const db = memDb();
     const r = await saveRecipe(db, recipe("F"), devA);
     expect((await toggleFavorite(db, r._id, devA)).favorite).toBe(true);
     expect((await toggleFavorite(db, r._id, devA)).favorite).toBe(false);
   });
   it("Löschen entfernt Übersetzungen und Bilder mit", async () => {
-    const db = memDb(c);
+    const db = memDb();
     const r = await saveRecipe(db, recipe("Weg"), devA);
     const img = await addImage(db, r._id, { file: Buffer.from("jpegdaten") as unknown as Blob, thumb: Buffer.from("t") as unknown as Blob, width: 10, height: 10, mime: "image/jpeg" }, { kind: "upload" }, devA);
     const r2 = await saveRecipe(db, { ...r, imageIds: [img._id], coverImageId: img._id }, devA);
@@ -69,7 +63,7 @@ describe("Rezepte anlegen, bearbeiten, löschen", () => {
 
 describe("Bilder", () => {
   it("speichert Original und Vorschau als Anhang samt Quellenangabe", async () => {
-    const db = memDb(c);
+    const db = memDb();
     const img = await addImage(db, null, { file: Buffer.from("ORIGINAL") as unknown as Blob, thumb: Buffer.from("THUMB") as unknown as Blob, width: 800, height: 600, mime: "image/jpeg" },
       { kind: "search", provider: "wikimedia", pageUrl: "https://commons/x", author: "Eva", license: "CC BY-SA 4.0" }, devA);
     const doc = await db.get(img._id);
@@ -84,7 +78,7 @@ describe("Bilder", () => {
 
 describe("Kategorien", () => {
   it("anlegen (ohne Doppelte), umbenennen, löschen löst Rezepte", async () => {
-    const db = memDb(c);
+    const db = memDb();
     const k = await addCategory(db, "Kuchen", devA, []);
     expect((await addCategory(db, "kuchen", devA, [k])).name).toBe("Kuchen");
     expect((await loadAll(db)).categories).toHaveLength(1);
@@ -102,7 +96,7 @@ describe("Kategorien", () => {
 describe("Einkaufsliste", () => {
   const ref = (id: string) => [{ id, title: id }];
   it("übernimmt Zutaten, führt zusammen, hakt ab, entfernt", async () => {
-    const db = memDb(c);
+    const db = memDb();
     let s = (await loadAll(db)).shop;
     let r = await addToShopping(db, [
       { name: "Mehl", amount: 250, unit: "g", recipeRefs: ref("r1") },
@@ -131,8 +125,8 @@ describe("Einkaufsliste", () => {
     await removeShopItems(db, s.filter((x) => x.checked));
     expect((await loadAll(db)).shop.some((x) => x.checked)).toBe(false);
   });
-  it("mergeShoppingDuplicates räumt doppelte Einträge auf (z. B. nach Sync zweier Geräte)", async () => {
-    const db = memDb(c);
+  it("mergeShoppingDuplicates räumt doppelte Einträge auf (z. B. nach dem Zusammenführen zweier Datenbanken)", async () => {
+    const db = memDb();
     const mk = (name: string, amount: number | null, unit: string | null) => ({ _id: `shop:${name}${amount}`, type: "shop", name, amount, unit, checked: false, recipeRefs: [], sortKey: 1, schemaVersion: 1, createdAt: "t", updatedAt: "t", updatedBy: "d" });
     await db.bulkDocs([mk("Butter", 100, "g"), mk("Butter", 50, "g"), mk("Salz", null, null)] as never);
     const removed = await mergeShoppingDuplicates(db, (await loadAll(db)).shop, devA);
@@ -149,7 +143,7 @@ describe("Einkaufsliste", () => {
 
 describe("updateDoc", () => {
   it("wiederholt bei 409 mit frischem Stand", async () => {
-    const db = memDb(c);
+    const db = memDb();
     const r = await saveRecipe(db, recipe("U"), devA);
     let calls = 0;
     const out = await updateDoc<RecipeDoc>(db, r._id, devA, (d) => {

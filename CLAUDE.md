@@ -2,12 +2,13 @@
 
 Private Rezeptsammlung als installierbare Web-App (PWA), offline-first, iPhone zuerst, deutsche Oberfläche.
 Live: https://toast-kuchen.github.io/Pinch/ (GitHub Pages aus `main`, per GitHub Actions gebaut; öffentliches Repo – keine Geheimnisse committen).
-Version 2.0.1 (`APP_VERSION` in `src/shared/index.ts`, `version` in `package.json`).
+Version 2.1.0 (`APP_VERSION` in `src/shared/index.ts`, `version` in `package.json`).
 
 ## Ziel und Stand
 
 - Pinch läuft **ohne Server**: kein Raspberry-Pi-Dienst, kein CouchDB, kein Docker, keine Anmeldung. Alle Daten liegen auf dem Gerät. Backup und Abgleich zwischen Telefonen laufen über eine Datei (Export/Import).
 - Das Repo wurde aus dem Programmpaket vom 25.11.2026 übernommen (früher Monorepo mit Backend). Seit 2.0.0 sind alle Server-Teile aus dem Frontend entfernt (Sync, Anmeldung, Server-API, Server-Import, Bildsuche, automatische Übersetzung). Es gibt keine Anfragen an `/api` oder `/db` mehr; nicht wieder einbauen.
+- **Bilder:** Jedes Rezept zeigt ein Bild: eigenes Foto, ein Vorschlag von Wikimedia Commons oder das Standardbild (`RecipeCover` in `src/components/ui.tsx`, Farbe und Buchstabe aus dem Rezeptnamen). Ein neues Rezept ohne Bild bekommt nach dem Speichern einmal die Auswahl angeboten (`src/lib/imagePrompt.ts`). Gespeichert wird weiter ohne Bildzwang.
 - **Heute im Import:** nur Text einfügen (auch für Webseiten per Copy and paste). Foto und PDF folgen (Fahrplan 3). Übersetzung nur von Hand (Vorlage aus dem Original). Der Export (`src/lib/backup.ts`) ist noch die einfache Fassung (ohne Historie).
 - Anforderungen (unverändert): Rezepte, Kategorien, Favoriten, Bilder (jedes Rezept hat mindestens eins), Suche nach Name, Zutaten, Kategorie, Portionsumrechnung ohne das Original zu ändern, Einkaufsliste (pro Telefon, wird nicht abgeglichen), Import aus Text, Foto, PDF und Webseite mit bearbeitbarer Vorschau und Duplikatwarnung, Mehrsprachigkeit (Original bleibt, Übersetzung verknüpft), nichts geht still verloren (Löschvermerke, sichtbare Konflikte).
 
@@ -38,7 +39,7 @@ Version 2.0.1 (`APP_VERSION` in `src/shared/index.ts`, `version` in `package.jso
 4. **Bilder auf iOS:** Safari lehnt Blobs in IndexedDB teilweise ab (beim Schwesterprojekt TripBase am 11.12.2026 bestätigt: „Error preparing Blob/File data“). Alles, was Bilder speichert oder einliest, auf einem echten iPhone prüfen; notfalls als Bytes (ArrayBuffer) speichern.
 5. **Keine Geheimnisse, keine Server-Zugangsdaten** im Repo (öffentlich, Git-Historie bleibt).
 6. **Deutsche Texte:** Alle sichtbaren Texte bleiben Deutsch.
-7. **Kein Server, keine Cloud-Dienste:** Daten verlassen das Gerät nur als Datei, die der Nutzer selbst teilt. Neue Laufzeit-Abhängigkeiten nur nach Absprache.
+7. **Kein Server, keine Cloud-Dienste:** Daten verlassen das Gerät nur als Datei, die der Nutzer selbst teilt. Einzige Ausnahme (vom Nutzer gewünscht, wie in TripBase): „Bild vorschlagen“ (`src/lib/wikimedia.ts`) fragt auf Tippen frei lizenzierte Fotos direkt bei Wikimedia Commons ab; es geht nur der Suchbegriff hinaus (ohne Cookies, ohne Referrer), das gewählte Bild wird lokal gespeichert. Keine weiteren Fremdanfragen einbauen. Neue Laufzeit-Abhängigkeiten nur nach Absprache.
 8. **Handy zuerst:** Bedienelemente mindestens 44 px, Safe-Area-Abstände (`env(safe-area-inset-*)`) beachten.
 9. **Start nicht ohne Diagnose:** Der Startbildschirm (`src/pages/Splash.tsx`, `src/lib/startup.ts`) zeigt nach 6 s den hängenden Startschritt und eine Selbstprüfung von IndexedDB, nach 12 s lädt er einmal neu. Auf dem iPhone blieb der Start bei „Rezepte werden geöffnet …“ hängen (12.12.2026, Ursache offen). Neue Startschritte in `init()` (`src/db/store.ts`) immer mit `startStep` benennen und nichts vor `ready` einbauen, das ohne Zeitlimit auf das Netz oder den Browser wartet.
 

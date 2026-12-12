@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   draftsFromIngredients, scaleIngredients, translationOutdated, formatAmount,
-  type RecipeDoc, type TranslationDoc,
+  type ImageSource, type RecipeDoc, type TranslationDoc,
 } from "@rezept/shared";
 import { actions } from "../db/actions.js";
 import { categoryName, useApp } from "../db/store.js";
-import { Chip, Empty, Header, Icon, IconButton, Img, Sheet, Spinner, Stepper, confirmDialog, toast } from "../components/index.js";
+import { Chip, Empty, Header, Icon, IconButton, Img, RecipeCover, Sheet, Spinner, Stepper, confirmDialog, toast } from "../components/index.js";
 import { fmtDateTime, fmtMinutes, langName } from "../lib/format.js";
-import { imageUrl } from "../lib/images.js";
+import { takeImageOffer } from "../lib/imagePrompt.js";
+import { imageUrl, prepareImage } from "../lib/images.js";
 import { recipeAsText } from "../lib/recipeText.js";
 import { href, navigate } from "../lib/router.js";
+import { ImageAddButtons, ImagePickerSheet } from "./ImagePicker.js";
 import { TranslationEditor } from "./TranslationEditor.js";
 
 function useWakeLock(on: boolean): void {
@@ -52,6 +54,7 @@ export function RecipeView({ id }: { id: string }) {
   const [shopSheet, setShopSheet] = useState(false);
   const [trSheet, setTrSheet] = useState<"create" | "edit" | null>(null);
   const [lightbox, setLightbox] = useState<string | null>(null);
+  const [pickOpen, setPickOpen] = useState(false);
   useWakeLock(awake);
 
   // Portionen und Ansicht beim Öffnen eines Rezepts zurücksetzen
@@ -62,6 +65,13 @@ export function RecipeView({ id }: { id: string }) {
     setViewInit(id);
     setDoneSteps(new Set());
   }, [recipe, id, german, viewInit]);
+
+  // Nach dem Anlegen eines Rezepts ohne Bild einmal die Bildauswahl anbieten (nur mit Netz)
+  const recipeId = recipe?._id;
+  const hasImage = !!recipe && (recipe.imageIds.length > 0 || !!recipe.coverImageId);
+  useEffect(() => {
+    if (recipeId && !hasImage && takeImageOffer(recipeId) && navigator.onLine) setPickOpen(true);
+  }, [recipeId, hasImage]);
 
   if (!recipe) {
     return (
@@ -80,6 +90,16 @@ export function RecipeView({ id }: { id: string }) {
   const scaled = scaleIngredients(recipe.ingredients, recipe.servings, target);
   const changed = recipe.servings !== null && target !== recipe.servings;
   const imageIds = [...new Set([...(recipe.coverImageId ? [recipe.coverImageId] : []), ...recipe.imageIds])];
+  const attachImage = async (blob: Blob, source: ImageSource) => {
+    const prepared = await prepareImage(blob);
+    const doc = await actions.addImage(recipe._id, prepared, source);
+    try {
+      await actions.saveRecipe({ ...recipe, imageIds: [...recipe.imageIds, doc._id], coverImageId: recipe.coverImageId ?? doc._id });
+    } catch (e) {
+      await actions.removeImage(doc._id).catch(() => undefined);
+      throw e;
+    }
+  };
   const outdated = german ? translationOutdated(recipe, german) : false;
   const totalTimes = [
     ["Vorbereitung", recipe.times.prepMinutes],
@@ -151,6 +171,13 @@ export function RecipeView({ id }: { id: string }) {
         </div>
       )}
 
+      {imageIds.length === 0 && (
+        <div className="no-image" data-testid="no-image">
+          <RecipeCover title={tr?.title || recipe.title} id={null} className="gallery-img hero-ph" />
+          <p className="muted small">Dieses Rezept hat noch kein Foto.</p>
+          <ImageAddButtons title={recipe.title} onAdd={attachImage} />
+        </div>
+      )}
       {imageIds.length > 0 && (
         <div className="gallery" aria-label="Bilder">
           {imageIds.map((iid) => (
@@ -287,6 +314,7 @@ export function RecipeView({ id }: { id: string }) {
       {trSheet === "create" && <TranslateSheet recipe={recipe} onClose={() => setTrSheet(null)} onCreated={(t) => { setTrSheet("edit"); setView("de"); void t; }} />}
       {trSheet === "edit" && german && <TranslationEditor recipe={recipe} translation={german} onClose={() => setTrSheet(null)} />}
       {lightbox && <Lightbox id={lightbox} onClose={() => setLightbox(null)} />}
+      {pickOpen && <ImagePickerSheet title={recipe.title} onAdd={attachImage} onClose={() => setPickOpen(false)} />}
     </article>
   );
 }

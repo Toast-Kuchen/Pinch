@@ -27,6 +27,13 @@ export function Welcome() {
           </div>
         </li>
         <li>
+          <Icon name="image" />
+          <div>
+            <strong>Ein Foto zu jedem Rezept</strong>
+            <p className="muted">Nach dem Anlegen schlägt die App passende Fotos von Wikimedia Commons vor (nur mit Netz, dafür geht der Suchbegriff an Wikimedia). Du kannst auch selbst fotografieren. Ohne Foto zeigt das Rezept ein farbiges Standardbild.</p>
+          </div>
+        </li>
+        <li>
           <Icon name="file" />
           <div>
             <strong>Regelmäßig sichern</strong>

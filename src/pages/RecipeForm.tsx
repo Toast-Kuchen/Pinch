@@ -6,9 +6,11 @@ import {
 import { actions } from "../db/actions.js";
 import { ConflictError, type PreparedImage } from "../db/ops.js";
 import { clearEditorDraft, getDeviceInfo, loadEditorDraft, saveEditorDraft, useApp } from "../db/store.js";
-import { Chip, Icon, IconButton, Img, Sheet, Spinner, confirmDialog, toast } from "../components/index.js";
+import { Chip, Icon, IconButton, Img, Sheet, confirmDialog, toast } from "../components/index.js";
 import { LANGS } from "../lib/format.js";
+import { offerImageFor } from "../lib/imagePrompt.js";
 import { prepareImage } from "../lib/images.js";
+import { ImageAddButtons } from "./ImagePicker.js";
 
 export interface GalleryItem {
   key: string;
@@ -58,7 +60,6 @@ export function RecipeForm(props: RecipeFormProps) {
   const [saving, setSaving] = useState(false);
   const [offerRestore, setOfferRestore] = useState<{ savedAt: string; recipe: RecipeDoc } | null>(null);
   const [conflictDlg, setConflictDlg] = useState(false);
-  const [busyImg, setBusyImg] = useState(false);
   const initialJson = useRef(strip(initial));
   const initialKeys = useRef(gallery.map((g) => g.key).join("|"));
   const previews = useRef<string[]>([]);
@@ -163,18 +164,6 @@ export function RecipeForm(props: RecipeFormProps) {
     setGallery((g) => [...g, { key, prepared, source, preview: URL.createObjectURL(prepared.thumb) }]);
     setCover((c) => c ?? key);
   };
-  const onFiles = async (list: FileList | null, kind: ImageSource["kind"]) => {
-    const files = Array.from(list ?? []); // sofort kopieren: das Eingabefeld wird gleich geleert
-    if (!files.length) return;
-    setBusyImg(true);
-    try {
-      for (const f of files) await addImageBlob(f, { kind });
-    } catch (e) {
-      toast((e as Error).message, "error");
-    } finally {
-      setBusyImg(false);
-    }
-  };
   const removeGallery = (key: string) => {
     setGallery((g) => g.filter((x) => x.key !== key));
     setCover((c) => (c === key ? gallery.find((x) => x.key !== key)?.key ?? null : c));
@@ -239,6 +228,7 @@ export function RecipeForm(props: RecipeFormProps) {
       const saved = await actions.saveRecipe(rec);
       for (const old of initial.imageIds) if (!imageIds.includes(old) && !opts.asCopy) await actions.removeImage(old).catch(() => undefined);
       await clearEditorDraft();
+      if (props.isNew && saved.imageIds.length === 0) offerImageFor(saved._id);
       props.onSaved(saved);
     } catch (e) {
       for (const id of added) await actions.removeImage(id).catch(() => undefined);
@@ -404,15 +394,7 @@ export function RecipeForm(props: RecipeFormProps) {
             ))}
           </ul>
         )}
-        <div className="row wrap">
-          <label className="btn file-btn"><Icon name="camera" size={18} /> Foto aufnehmen
-            <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void onFiles(e.target.files, "camera"); e.target.value = ""; }} />
-          </label>
-          <label className="btn file-btn"><Icon name="image" size={18} /> Aus Fotos wählen
-            <input type="file" accept="image/*" multiple hidden data-testid="image-input" onChange={(e) => { void onFiles(e.target.files, "upload"); e.target.value = ""; }} />
-          </label>
-          {busyImg && <Spinner label="Verarbeite Bild …" />}
-        </div>
+        <ImageAddButtons title={r.title} onAdd={addImageBlob} />
       </section>
 
       <div className="field">

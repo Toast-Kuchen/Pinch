@@ -156,6 +156,19 @@ ul.banner { display: block; padding-left: 28px; list-style: disc; }
 .recipe-link { display: flex; gap: 12px; align-items: center; flex: 1; min-width: 0; text-decoration: none; color: inherit; }
 .thumb, .img-ph.thumb { width: 72px; height: 72px; border-radius: 10px; object-fit: cover; flex: none; background: var(--accent-soft); }
 .img-ph { display: flex; align-items: center; justify-content: center; color: var(--muted); background: var(--accent-soft); }
+div.recipe-ph { display: flex; align-items: center; justify-content: center; overflow: hidden; font-family: Georgia, "Times New Roman", serif; font-weight: 700; color: hsl(var(--ph-h) 45% 26%); background: linear-gradient(135deg, hsl(var(--ph-h) 60% 85%), hsl(calc(var(--ph-h) + 28) 55% 72%)); }
+.recipe-ph span { font-size: 2rem; line-height: 1; }
+.recipe-ph.gallery-img span { font-size: 4.5rem; }
+.recipe-ph.hero-ph { width: 100%; max-width: none; }
+@media (prefers-color-scheme: dark) {
+  div.recipe-ph { color: hsl(var(--ph-h) 60% 82%); background: linear-gradient(135deg, hsl(var(--ph-h) 35% 28%), hsl(calc(var(--ph-h) + 28) 35% 20%)); }
+}
+.suggest-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin: 10px 0; }
+.suggest { position: relative; padding: 0; border: 2px solid transparent; border-radius: 10px; overflow: hidden; aspect-ratio: 4 / 3; background: var(--accent-soft); cursor: pointer; }
+.suggest:focus-visible, .suggest:hover { border-color: var(--accent); }
+.suggest img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.suggest-busy { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgb(0 0 0 / 0.35); }
+.no-image { display: grid; gap: 8px; }
 .recipe-meta { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
 .recipe-title { overflow-wrap: anywhere; }
 

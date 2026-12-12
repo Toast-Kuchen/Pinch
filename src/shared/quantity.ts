@@ -116,6 +116,15 @@ export function parseIngredientLine(rawLine: string): ParsedIngredient {
     s = s.replace(/^(of|von|vom|aus|an)\s+/i, "").trim();
   }
 
+  // "Olivenöl - von guter, mild-fruchtiger Qualität": Text hinter einem Gedankenstrich mit Leerzeichen ist ein Hinweis
+  if (amount !== null || unit) {
+    const dash = /\s[-–—]\s/.exec(s);
+    if (dash && dash.index > 0) {
+      note = [note, s.slice(dash.index + dash[0].length).trim()].filter(Boolean).join(", ");
+      s = s.slice(0, dash.index).trim();
+    }
+  }
+
   // Name / Hinweis trennen: nur bei vorhandener Menge am ersten Komma
   let name = s;
   if (amount !== null || unit) {

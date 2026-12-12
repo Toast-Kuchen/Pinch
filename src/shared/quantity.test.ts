@@ -91,3 +91,26 @@ describe("units", () => {
     expect(prettifyQuantity(0.5, "l")).toEqual({ amount: 500, unit: "ml" });
   });
 });
+
+describe("parseIngredientLine – Hinweis hinter Gedankenstrich", () => {
+  it("trennt Name und Hinweis, auch wenn der Hinweis ein Komma enthält", () => {
+    expect(parseIngredientLine("150 ml Olivenöl - von guter, mild-fruchtiger Qualität")).toMatchObject({
+      amount: 150,
+      unit: "ml",
+      name: "Olivenöl",
+      note: "von guter, mild-fruchtiger Qualität",
+    });
+  });
+  it("Bereiche mit Gedankenstrich bleiben Mengen", () => {
+    expect(parseIngredientLine("50 - 60 g Pinienkerne - je nach Packung")).toMatchObject({
+      amount: 50,
+      amountMax: 60,
+      unit: "g",
+      name: "Pinienkerne",
+      note: "je nach Packung",
+    });
+  });
+  it("Bindestriche in Namen bleiben", () => {
+    expect(parseIngredientLine("1 Bund Soja-Sprossen")).toMatchObject({ name: "Soja-Sprossen" });
+  });
+});

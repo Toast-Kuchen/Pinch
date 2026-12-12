@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { cleanScanText, findDuplicates, parseRecipeText, type DuplicateMatch, type RecipeDraft, type SourceKind } from "@rezept/shared";
+import { cleanScanText, findDuplicates, ocrUsable, pagesLabel, parseRecipeText, type DuplicateMatch, type RecipeDraft, type SourceKind } from "@rezept/shared";
 import { useApp } from "../db/store.js";
 import { BusyDialog, CropSheet, Header, Icon, toast, type CropResult } from "../components/index.js";
 import { draftToRecipe } from "../lib/draft.js";
@@ -83,6 +83,16 @@ export function ImportPage() {
       const res = await readImage(src, { k: r.k, crop: r.crop, signal, onProgress: progress });
       const found = cleanScanText(res.text);
       let n: { text: string; warn: boolean };
+      if (!ocrUsable(res)) {
+        // Handschrift und sehr unscharfe Fotos ergeben Zeichensalat: nicht ins Textfeld schreiben
+        setNotes([
+          {
+            text: `Auf dem Foto konnte kein Text erkannt werden (Sicherheit nur ${Math.round(res.conf)} %). Das sieht nach Handschrift aus oder das Foto ist sehr unscharf: Die Texterkennung im Gerät liest nur Gedrucktes. Das Rezept lässt sich abtippen oder von einer KI abschreiben und dann hier einfügen.`,
+            warn: true,
+          },
+        ]);
+        return;
+      }
       if (found.length < 20) n = { text: "Es konnte kaum Text erkannt werden. Ein schärferes, gerades Foto bei gutem Licht hilft.", warn: true };
       else if (res.sharp < 25) n = { text: "Das Foto wirkt unscharf – bitte den erkannten Text besonders genau prüfen.", warn: true };
       else if (res.conf < 60) n = { text: "Die Schrift war schwer zu lesen – bitte den erkannten Text besonders genau prüfen.", warn: true };
@@ -99,6 +109,9 @@ export function ImportPage() {
     await reading("PDF wird gelesen …", async (signal, progress) => {
       const res = await readPdf(file, { signal, onProgress: progress });
       const n = res.notes.map((text) => ({ text, warn: true }));
+      if (res.skipped.length && res.text.trim()) {
+        n.push({ text: `${pagesLabel(res.skipped)} ${res.skipped.length === 1 ? "enthält" : "enthielten"} nur Bilder ohne lesbaren Text und ${res.skipped.length === 1 ? "wurde" : "wurden"} übersprungen.`, warn: false });
+      }
       if (res.text.trim()) {
         addText(res.text, "pdf", res.how === "ocr");
         const all = res.pages > 1 ? `Alle ${res.pages} Seiten gelesen. ` : "";

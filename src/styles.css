@@ -198,7 +198,8 @@ div.recipe-ph { display: flex; align-items: center; justify-content: center; ove
 .step.done { opacity: .5; }
 .step.done .pre { text-decoration: line-through; }
 .switch { display: inline-flex; gap: 8px; align-items: center; }
-.source p { margin: 4px 0; }
+.source p { margin: 4px 0; overflow-wrap: anywhere; }
+.source a { overflow-wrap: anywhere; word-break: break-word; }
 .check-list { list-style: none; padding: 0; margin: 8px 0; max-height: 50vh; overflow: auto; }
 .check { display: flex; gap: 12px; align-items: center; padding: 8px 0; min-height: 44px; }
 
@@ -301,6 +302,16 @@ div.recipe-ph { display: flex; align-items: center; justify-content: center; ove
 .crop-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .crop-foot { margin-top: 12px; }
 .busy-bar { width: 100%; height: 12px; margin: 8px 0 14px; accent-color: var(--accent); }
+.imp-item { display: flex; gap: 12px; align-items: center; padding: 10px 14px; min-height: 56px; }
+.imp-item .imp-main { flex: 1; min-width: 0; }
+.imp-item .imp-main strong { display: block; overflow-wrap: anywhere; }
+.imp-item .btn { flex: none; }
+.ai-card ol { margin: 6px 0 10px; padding-left: 20px; }
+.ai-card details { margin-top: 10px; }
+.ai-card details summary { cursor: pointer; padding: 8px 0; min-height: 44px; display: flex; align-items: center; }
+.ai-card textarea { font-size: .8rem; line-height: 1.35; }
 .import-pick { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
 .import-pick .btn { flex: 1 1 160px; }
 .import-pick .btn svg, .crop-tools .btn svg, .crop-foot .btn svg { flex: none; }
+.ai-card h2 { margin-top: 4px; }
+.imp-item .imp-main span { display: block; }

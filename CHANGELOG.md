@@ -1,5 +1,18 @@
 # Änderungsprotokoll
 
+## 2.4.0 – 12.12.2026 – KI-Import: Rezepte als JSON einfügen, Anweisung für die KI per Knopf kopieren
+
+Wunsch: Eine KI soll ein Rezept von einem Link (oder aus einem Foto oder PDF, auch Handschrift) lesen und in einem Format liefern, das sich ohne Upload einfügen lässt. Die Anweisung für die KI soll aus der App heraus kopierbar sein, nicht als Datei.
+
+- **JSON im Feld „Rezepttext“:** Die App erkennt schema.org/Recipe als JSON, auch als Codeblock oder mit Text davor und danach (typisch für KI-Antworten). Möglich sind ein Rezept, eine Liste mit mehreren Rezepten, `@graph`, `ItemList` oder ein Umschlag-Objekt; fehlt der Typ, genügen `recipeIngredient` oder `recipeInstructions`. Gewöhnlicher Text läuft wie vorher.
+- **Mehrere Rezepte:** Eine Liste zeigt Titel, Zahl der Zutaten und Schritte und eine Duplikatwarnung. Jedes Rezept wird einzeln geprüft und gespeichert (danach in der Liste abgehakt, „Abbrechen“ speichert nichts, „Fertig“ führt zur Sammlung).
+- **Zutatengruppen und Abschnitte:** Ein Zutateneintrag ohne Menge mit Doppelpunkt („Für den Teig:“) wird eine Gruppe; `HowToSection` wird die Gruppe der Schritte. Hinweise hinter dem Gedankenstrich werden Hinweise („3 Eier - Größe M“). Link und Autor kommen aus `url` und `author`.
+- **Knopf „Anweisung für die KI kopieren“** auf der Import-Seite mit drei Schritten (kopieren, in die KI einfügen und Link/Foto/PDF dazugeben, Antwort oben einfügen). „Anweisung ansehen“ zeigt den Text zum Markieren, falls das Kopieren nicht klappt. Ersatzweg für die Zwischenablage über ein verstecktes Textfeld. Die Anweisung verlangt wortgetreue Wiedergabe, nichts zu erfinden und Unklares in der Beschreibung zu vermerken.
+- **Warnung:** Jedes Rezept aus JSON trägt den Hinweis, es mit der Quelle zu vergleichen (eine KI kann Angaben verändern oder weglassen).
+- **Datenschutz:** Pinch sendet nichts an die KI, die Anweisung wird nur kopiert. Bild-Links im JSON werden nicht abgerufen.
+- **Quelle-Link läuft nicht mehr aus dem Bild (Rückmeldung vom iPhone):** Ohne Quellentitel zeigt die Rezeptansicht den Domainnamen („beispielblog.de“) als Linktext, das Ziel bleibt die volle Adresse; lange Adressen brechen an beliebiger Stelle um (auch bei „Bildquelle“). Neu: `linkLabel` (`src/shared/text.ts`, mit Test).
+- Teststand: Typprüfung, 242 Tests (23 neu, darunter: das Beispiel in der Anweisung wird von der Auswertung gelesen), Build, Browsertest in Chrome mit der gebauten App (Kopieren in die Zwischenablage, Einzelrezept im Codeblock mit Gruppen, Liste mit drei Rezepten und Duplikat, Speichern aus der Liste, Abbrechen, kaputtes JSON, JSON ohne Rezept, gewöhnlicher Text unverändert, Ersatzweg ohne Zwischenablage-Schnittstelle, keine Fremdanfragen außer der erlaubten Bildsuche, keine Konsolenfehler). **Nicht geprüft:** iPhone/Safari (besonders das Kopieren und das Einfügen langer Texte), echte Antworten verschiedener KIs (ob sie die Anweisung genau befolgen, zeigt erst der Gebrauch).
+
 ## 2.3.4 – 12.12.2026 – Backblog-PDF mit zwei Spalten und Teilrezepten sauber einlesen
 
 Rückmeldung vom iPhone: Das PDF „Vollkornkörnerbrötchen“ (Ausdruck einer Backblog-Seite, 3 Seiten, ohne Textebene) wurde falsch zugeordnet: Tabelle und Schritte zeilenweise vermischt („384 g Wasser 110% 10:32 U…“), „9,8g“ als Menge 9 mit Namen „,8g …“, Schritte als Zutaten, Titel = Kopfzeile des Browsers, Foto- und Logorauschen in der Beschreibung.

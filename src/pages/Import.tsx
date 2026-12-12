@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { cleanScanText, findDuplicates, ocrUsable, pagesLabel, parseRecipeText, type DuplicateMatch, type RecipeDraft, type SourceKind } from "@rezept/shared";
+import { AI_IMPORT_PROMPT, cleanScanText, findDuplicates, ocrUsable, pagesLabel, parseRecipeJson, parseRecipeText, type DuplicateMatch, type RecipeDraft, type SourceKind } from "@rezept/shared";
 import { useApp } from "../db/store.js";
 import { BusyDialog, CropSheet, Header, Icon, toast, type CropResult } from "../components/index.js";
+import { copyText } from "../lib/clipboard.js";
 import { draftToRecipe } from "../lib/draft.js";
 import { LANGS } from "../lib/format.js";
 import { isAbort, loadBitmap, readImage, type Source } from "../lib/ocr.js";
@@ -15,6 +16,14 @@ interface Stage {
   key: number;
   /** Der Text stammt aus einer Texterkennung (Foto oder PDF-Scan) und kann Lesefehler enthalten. */
   ocr: boolean;
+  /** Nummer in der Liste, wenn der Text mehrere Rezepte enthielt (nach dem Speichern geht es dorthin zurück). */
+  index?: number;
+}
+
+/** Mehrere Rezepte aus einem JSON-Text: jedes wird einzeln geprüft und gespeichert. */
+interface RecipeList {
+  drafts: RecipeDraft[];
+  saved: number[];
 }
 
 interface Busy {
@@ -29,6 +38,7 @@ export function ImportPage() {
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [stage, setStage] = useState<Stage | null>(null);
+  const [list, setList] = useState<RecipeList | null>(null);
   const [kind, setKind] = useState<SourceKind>("text");
   const [ocr, setOcr] = useState(false);
   const [notes, setNotes] = useState<{ text: string; warn: boolean }[]>([]);
@@ -134,29 +144,95 @@ export function ImportPage() {
       return;
     }
     try {
+      // JSON (schema.org/Recipe, z. B. von einer KI): ein Rezept geht gleich in die Prüfung, mehrere in eine Liste
+      const json = parseRecipeJson(text, lang ? { language: lang } : {});
+      if (json) {
+        if (!json.ok) {
+          setError(json.message);
+          return;
+        }
+        if (json.drafts.length === 1 && json.drafts[0]) {
+          setStage({ draft: json.drafts[0], duplicates: duplicatesOf(json.drafts[0]), key: ++counter.current, ocr: false });
+        } else setList({ drafts: json.drafts, saved: [] });
+        return;
+      }
       const draft = parseRecipeText(text, { sourceKind: kind, ...(lang ? { language: lang } : {}) });
-      // Duplikate werden gegen die Sammlung auf diesem Gerät geprüft
-      const duplicates = findDuplicates({ title: draft.title, ingredients: draft.ingredients, source: draft.source }, app.recipes);
-      setStage({ draft, duplicates, key: ++counter.current, ocr });
+      setStage({ draft, duplicates: duplicatesOf(draft), key: ++counter.current, ocr });
     } catch (e) {
       setError((e as Error).message);
     }
   };
 
+  /** Duplikate werden gegen die Sammlung auf diesem Gerät geprüft. */
+  const duplicatesOf = (draft: RecipeDraft): DuplicateMatch[] =>
+    findDuplicates({ title: draft.title, ingredients: draft.ingredients, source: draft.source }, app.recipes);
+
+  const copyPrompt = async () => {
+    if (await copyText(AI_IMPORT_PROMPT)) toast("Anweisung kopiert. Jetzt in die KI einfügen.", "ok");
+    else toast("Kopieren ging nicht. Unter „Anweisung ansehen“ den Text markieren und kopieren.", "error");
+  };
+
   if (stage) {
     const recipe = draftToRecipe(stage.draft, app.categories);
+    const inList = stage.index !== undefined && list !== null;
     return (
       <div className="page">
-        <Header title="Import prüfen" back={() => setStage(null)} sub="Bitte alles kontrollieren und bei Bedarf korrigieren – erst dann wird gespeichert." />
+        <Header
+          title="Import prüfen"
+          back={() => setStage(null)}
+          sub={inList ? `Rezept ${(stage.index ?? 0) + 1} von ${list.drafts.length}: Bitte alles kontrollieren – erst dann wird gespeichert.` : "Bitte alles kontrollieren und bei Bedarf korrigieren – erst dann wird gespeichert."}
+        />
         <ImportNotes stage={stage} />
         <RecipeForm
           key={stage.key}
           initial={recipe}
           isNew
           draftKey="import"
-          onSaved={(r) => { toast("Rezept gespeichert.", "ok"); navigate(`/rezept/${encodeURIComponent(r._id)}`, { replace: true }); }}
+          onSaved={(r) => {
+            toast("Rezept gespeichert.", "ok");
+            if (inList && stage.index !== undefined) {
+              // zurück zur Liste, das gespeicherte Rezept ist dort abgehakt
+              const idx = stage.index;
+              setList((l) => (l ? { ...l, saved: [...l.saved, idx] } : l));
+              setStage(null);
+            } else navigate(`/rezept/${encodeURIComponent(r._id)}`, { replace: true });
+          }}
           onCancel={() => setStage(null)}
         />
+      </div>
+    );
+  }
+
+  if (list) {
+    return (
+      <div className="page">
+        <Header title="Mehrere Rezepte gefunden" back={() => setList(null)} sub={`${list.drafts.length} Rezepte im Text. Jedes wird einzeln geprüft und gespeichert.`} />
+        <ul className="plain-list" data-testid="import-list">
+          {list.drafts.map((d, i) => {
+            const saved = list.saved.includes(i);
+            const dup = saved ? [] : duplicatesOf(d);
+            return (
+              <li key={i} className="imp-item" data-testid={`import-item-${i}`}>
+                <div className="imp-main">
+                  <strong>{d.title || "(ohne Namen)"}</strong>
+                  <span className="muted small">
+                    {d.ingredients.length} Zutaten · {d.steps.length} Schritte{d.servings ? ` · ${d.servings} Portionen` : ""}
+                  </span>
+                  {dup.length > 0 && <span className="small" data-testid={`import-dup-${i}`}>Mögliches Duplikat: {dup[0]?.title}</span>}
+                </div>
+                {saved ? (
+                  <span className="muted small" data-testid={`import-saved-${i}`}><Icon name="check" size={18} /> gespeichert</span>
+                ) : (
+                  <button className="btn" data-testid={`import-open-${i}`} onClick={() => setStage({ draft: d, duplicates: dup, key: ++counter.current, ocr: false, index: i })}>Prüfen</button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        <div className="row between">
+          <button className="btn" onClick={() => setList(null)}>Zurück zum Text</button>
+          <button className="btn primary" data-testid="import-done" onClick={() => navigate("/")}>Fertig</button>
+        </div>
       </div>
     );
   }
@@ -212,6 +288,21 @@ export function ImportPage() {
         </div>
         <button className="btn primary" onClick={run} data-testid="import-run">Text auswerten</button>
         {error && <p className="error-text" role="alert">{error}</p>}
+      </section>
+      <section className="card ai-card" data-testid="ai-card">
+        <h2><Icon name="wand" size={20} /> Mit einer KI importieren</h2>
+        <p className="muted small">Eine KI mit Webzugriff kann ein Rezept von einem Link lesen (oder aus einem Foto, auch Handschrift, oder PDF) und im passenden Format liefern. Auch mehrere Rezepte auf einmal.</p>
+        <ol className="small">
+          <li>Anweisung kopieren.</li>
+          <li>In die KI einfügen und den Link, das Foto oder das PDF dazugeben.</li>
+          <li>Die Antwort der KI kopieren, oben bei „Rezepttext“ einfügen und „Text auswerten“ tippen.</li>
+        </ol>
+        <button className="btn" onClick={() => void copyPrompt()} data-testid="ai-copy"><Icon name="copy" size={20} /> Anweisung für die KI kopieren</button>
+        <details data-testid="ai-details">
+          <summary>Anweisung ansehen</summary>
+          <textarea readOnly rows={12} value={AI_IMPORT_PROMPT} aria-label="Anweisung für die KI" onFocus={(e) => e.currentTarget.select()} />
+        </details>
+        <p className="muted small">Pinch sendet nichts an die KI: Du gibst ihr den Link oder das Foto selbst. Eine KI kann Mengen oder Schritte verändern, vergleiche das Ergebnis in der Vorschau mit der Quelle.</p>
       </section>
       <p className="muted small">Lieber von Hand? <a href={href("neu")}>Neues Rezept anlegen</a></p>
     </div>

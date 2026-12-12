@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  draftsFromIngredients, scaleIngredients, translationOutdated, formatAmount,
+  draftsFromIngredients, scaleIngredients, translationOutdated, formatAmount, linkLabel,
   type ImageSource, type RecipeDoc, type TranslationDoc,
 } from "@rezept/shared";
 import { actions } from "../db/actions.js";
@@ -294,7 +294,7 @@ export function RecipeView({ id }: { id: string }) {
 
       <section className="source muted small" aria-label="Herkunft">
         <h2 className="sr-only">Herkunft</h2>
-        {recipe.source.url && <p>Quelle: <a href={recipe.source.url} target="_blank" rel="noopener noreferrer">{recipe.source.title || recipe.source.url}</a>{recipe.source.author ? ` (${recipe.source.author})` : ""}</p>}
+        {recipe.source.url && <p>Quelle: <a href={recipe.source.url} target="_blank" rel="noopener noreferrer">{recipe.source.title || linkLabel(recipe.source.url)}</a>{recipe.source.author ? ` (${recipe.source.author})` : ""}</p>}
         {!recipe.source.url && recipe.source.kind !== "manual" && <p>Importiert aus: {({ photo: "Foto", image: "Bild", pdf: "PDF", text: "Text", web: "Webseite", other: "anderer Quelle" } as Record<string, string>)[recipe.source.kind] ?? recipe.source.kind}{recipe.source.author ? ` (${recipe.source.author})` : ""}</p>}
         {recipe.source.note && <p>{recipe.source.note}</p>}
         {imageIds.map((iid) => {
@@ -302,7 +302,7 @@ export function RecipeView({ id }: { id: string }) {
           if (!src || src.kind === "upload" || src.kind === "camera" || src.kind === "scan") return null;
           return (
             <p key={iid}>
-              Bildquelle: {src.pageUrl ? <a href={src.pageUrl} target="_blank" rel="noopener noreferrer">{src.title || src.pageUrl}</a> : src.title || src.url || "unbekannt"}
+              Bildquelle: {src.pageUrl ? <a href={src.pageUrl} target="_blank" rel="noopener noreferrer">{src.title || linkLabel(src.pageUrl)}</a> : src.title || src.url || "unbekannt"}
               {src.author ? `, ${src.author}` : ""}{src.license ? `, Lizenz ${src.license}` : ""}{src.provider ? ` (${src.provider})` : ""}
             </p>
           );

@@ -1,7 +1,7 @@
 /**
  * Übernahme von schema.org/Recipe (JSON-LD) – die zuverlässigste Quelle beim Webseitenimport.
  */
-import type { RecipeDraft } from "./recipeText.js";
+import type { DraftIngredient, RecipeDraft } from "./recipeText.js";
 import { parseIngredientLine } from "./quantity.js";
 import { detectLanguage } from "./lang.js";
 
@@ -132,6 +132,19 @@ export function recipeFromSchemaOrg(node: Record<string, unknown>, pageUrl?: str
   const total = parseIsoDuration(node["totalTime"]);
   const langRaw = typeof node["inLanguage"] === "string" ? (node["inLanguage"] as string).slice(0, 2).toLowerCase() : "";
   const language = langRaw || detectLanguage([title, ...ingredientLines, ...steps.map((s) => s.text)].join(" "));
+  const url = pageUrl ?? (typeof node["url"] === "string" && /^https?:\/\//i.test(node["url"]) ? (node["url"] as string) : undefined);
+
+  // schema.org kennt keine Zutatengruppen: Ein Eintrag ohne Menge mit Doppelpunkt am Ende („Für den Teig:“) leitet eine Gruppe ein
+  let group: string | undefined;
+  const ingredients: DraftIngredient[] = [];
+  for (const l of ingredientLines) {
+    const p = parseIngredientLine(l);
+    if (p.amount === null && !p.unit && /[:：]\s*$/.test(l) && l.split(/\s+/).length <= 7) {
+      group = l.replace(/[:：]\s*$/, "").trim() || undefined;
+      continue;
+    }
+    ingredients.push({ amount: p.amount, amountMax: p.amountMax ?? null, unit: p.unit, name: p.name, note: p.note, raw: p.raw, ...(group ? { group } : {}) });
+  }
 
   const draft: RecipeDraft = {
     title,
@@ -139,13 +152,10 @@ export function recipeFromSchemaOrg(node: Record<string, unknown>, pageUrl?: str
     language,
     servings: parseYield(node["recipeYield"]),
     times: { prepMinutes: prep, cookMinutes: cook, totalMinutes: total },
-    ingredients: ingredientLines.map((l) => {
-      const p = parseIngredientLine(l);
-      return { amount: p.amount, amountMax: p.amountMax ?? null, unit: p.unit, name: p.name, note: p.note, raw: p.raw };
-    }),
+    ingredients,
     steps,
     categories: category,
-    source: { kind: "web", url: pageUrl, author: text(authorNode) || undefined, title: title || undefined },
+    source: { kind: url ? "web" : "text", url, author: text(authorNode) || undefined, title: title || undefined },
     warnings: [],
     confidence: 0.95,
   };

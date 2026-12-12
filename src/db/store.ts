@@ -10,6 +10,7 @@ import { autoResolveIdentical, findConflicts } from "./conflicts.js";
 import { getDevice, openLocalDb, setDeviceName, type DeviceInfo } from "./local.js";
 import { loadAll } from "./ops.js";
 import type { ConflictInfo, DB } from "./types.js";
+import { clearAutoRetry, warmUpIndexedDb } from "../lib/startup.js";
 
 export interface Prefs {
   welcomeSeen: boolean;
@@ -23,6 +24,8 @@ export interface StorageInfo {
 
 export interface AppState {
   ready: boolean;
+  /** Aktueller Startschritt (für die Anzeige, falls der Start hängt) */
+  startStep: string;
   error: string | null;
   device: DeviceInfo;
   recipes: RecipeDoc[];
@@ -40,6 +43,7 @@ export interface AppState {
 
 const initial: AppState = {
   ready: false,
+  startStep: "",
   error: null,
   device: { id: "", name: "" },
   recipes: [],
@@ -90,19 +94,32 @@ export interface InitOptions {
 
 export async function init(opts: InitOptions = {}): Promise<void> {
   try {
+    if (!opts.local) {
+      set({ startStep: "Speicher aufwecken" });
+      await warmUpIndexedDb();
+    }
+    set({ startStep: "Datenbank öffnen" });
     local = opts.local ?? openLocalDb();
+    await local.info();
+    set({ startStep: "Geräte-Kennung lesen" });
     const device = await getDevice(local);
+    set({ startStep: "Einstellungen lesen" });
     const prefs = await readPrefs();
-    set({ device, prefs });
+    set({ device, prefs, startStep: "Rezepte laden" });
     await refresh();
 
     const ch = local.changes({ since: "now", live: true }).on("change", scheduleRefresh);
     cleanup.push(() => ch.cancel());
 
-    set({ ready: true });
+    clearAutoRetry();
+    set({ ready: true, startStep: "" });
     void refreshStorage(true);
   } catch (e) {
-    set({ error: `Die lokale Datenbank konnte nicht geöffnet werden: ${(e as Error).message}`, ready: true });
+    const step = state.startStep;
+    set({
+      error: `Die lokale Datenbank konnte nicht geöffnet werden${step ? ` (Schritt „${step}“)` : ""}: ${(e as Error).message}`,
+      ready: true,
+    });
   }
 }
 

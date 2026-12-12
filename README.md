@@ -4,7 +4,7 @@ Private Rezeptsammlung als Progressive Web App (PWA): React und TypeScript, die 
 
 **Live:** https://toast-kuchen.github.io/Pinch/ (GitHub Pages, gebaut aus `main`)
 
-> **Stand (Version 2.0.0):** Pinch läuft komplett ohne Server. Alle Daten liegen auf dem Gerät, Anmeldung, Sync, Server-Import, Bildsuche und automatische Übersetzung sind entfernt. Sichern und Rezepte auf ein anderes Gerät bringen geht über eine Datei; der echte Abgleich zweier Telefone (Änderungen vergleichen) kommt als Nächstes (siehe „Fahrplan“).
+> **Stand (Version 2.0.1):** Pinch läuft komplett ohne Server. Alle Daten liegen auf dem Gerät, Anmeldung, Sync, Server-Import, Bildsuche und automatische Übersetzung sind entfernt. Sichern und Rezepte auf ein anderes Gerät bringen geht über eine Datei; der echte Abgleich zweier Telefone (Änderungen vergleichen) kommt als Nächstes (siehe „Fahrplan“).
 
 ## Funktionen
 

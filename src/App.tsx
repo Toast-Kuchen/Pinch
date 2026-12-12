@@ -11,6 +11,7 @@ import { RecipeList } from "./pages/RecipeList.js";
 import { RecipeView } from "./pages/RecipeView.js";
 import { Settings } from "./pages/Settings.js";
 import { Shopping } from "./pages/Shopping.js";
+import { Splash } from "./pages/Splash.js";
 import { Welcome } from "./pages/Welcome.js";
 
 function Tab({ to, icon, label, active, badge }: { to: string; icon: IconName; label: string; active: boolean; badge?: number }) {
@@ -55,13 +56,7 @@ export function App() {
     window.scrollTo(0, 0);
   }, [route.path]);
 
-  if (!app.ready)
-    return (
-      <div className="splash" role="status" aria-live="polite">
-        <div className="splash-logo" aria-hidden="true"><Icon name="book" size={48} /></div>
-        <p>Rezepte werden geöffnet …</p>
-      </div>
-    );
+  if (!app.ready) return <Splash />;
   if (app.error)
     return (
       <div className="splash">

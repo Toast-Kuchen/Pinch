@@ -1,5 +1,6 @@
 export * from "./ids.js";
 export * from "./model.js";
+export * from "./tags.js";
 export * from "./text.js";
 export * from "./units.js";
 export * from "./quantity.js";
@@ -22,4 +23,4 @@ export * from "./layout.js";
 
 /** Name der lokalen Datenbank auf dem Gerät. */
 export const DB_NAME = "rezepte";
-export const APP_VERSION = "2.4.0";
+export const APP_VERSION = "2.5.0";

@@ -81,9 +81,11 @@ export function Settings() {
         )}
       </Section>
 
-      <Section title="Kategorien und Einführung" icon="tag">
+      <Section title="Einführung" icon="tag">
         <ul className="plain-list">
-          <li><a className="list-row" href={href("kategorien")}><span className="grow">Kategorien verwalten</span><Icon name="right" /></a></li>
+          {app.categories.length > 0 && (
+            <li><a className="list-row" href={href("kategorien")} data-testid="old-categories-link"><span className="grow">Alte Kategorien aufräumen ({app.categories.length})</span><Icon name="right" /></a></li>
+          )}
           <li><a className="list-row" href={href("willkommen")}><span className="grow">Einführung nochmal ansehen</span><Icon name="right" /></a></li>
         </ul>
       </Section>

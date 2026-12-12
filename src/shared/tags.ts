@@ -1,0 +1,231 @@
+/**
+ * Automatische Schlagworte: werden aus Titel, Zutaten, Schritten und Zeiten eines Rezepts BERECHNET
+ * und nirgends gespeichert. Sie ändern sich mit dem Rezept (und mit besseren Regeln in neuen Versionen)
+ * und erzeugen deshalb keine Datenänderung und keine Konflikte beim Abgleich zwischen Geräten.
+ *
+ * Höchstens {@link MAX_TAGS} je Rezept, in dieser Reihenfolge der Wichtigkeit:
+ *   Gerichtsart (bis 2), Zubereitung (bis 2), Aufwand (1), Ernährung (1).
+ *
+ * Alles sind einfache Regeln auf deutschen Wörtern, keine KI. Sie liegen bewusst nahe beieinander in
+ * Tabellen, damit sich Regeln leicht ergänzen lassen. Hinweis: Reguläre Ausdrücke ohne Lookbehind,
+ * weil ältere Safari-Versionen ihn nicht kennen.
+ */
+import type { CategoryDoc, RecipeDoc } from "./model.js";
+import { normalizeText, tokenize } from "./text.js";
+
+export const MAX_TAGS = 6;
+
+export interface TagInput {
+  title: string;
+  description?: string;
+  notes?: string;
+  ingredients: { name: string; note?: string }[];
+  steps: { text: string }[];
+  times?: { prepMinutes?: number | null; cookMinutes?: number | null; restMinutes?: number | null; totalMinutes?: number | null };
+}
+
+// ---------------------------------------------------------------- Gerichtsart
+
+/** Reihenfolge = Wichtigkeit. Das Muster prüft ein normalisiertes Titelwort (Kompositum: das letzte Glied entscheidet). */
+const DISH_RULES: [tag: string, re: RegExp][] = [
+  ["Beilage", /(reibekuchen|kartoffelpuffer|puffer|puree|knodel|klosse|kroketten|pommes|bratkartoffeln|rosti)$/],
+  ["Brötchen", /(brotchen|semmeln?|schrippen?|laugenstangen?)$/],
+  ["Brot", /(brot|brote|baguette|ciabatta|focaccia|pumpernickel|laib)$/],
+  ["Dessert", /(dessert|pudding|mousse|tiramisu|panna|cotta|sorbet|parfait|kompott|grutze|schmarrn|waffeln?|pfannkuchen|eierkuchen|crepes?|pancakes?|palatschinken|milchreis|griessbrei|griesbrei)$|(^|[^r])eis$/],
+  ["Flammkuchen", /flammkuchen$/],
+  ["Pizza", /(pizza|pizzen|calzone)$/],
+  ["Quiche", /(quiche|quiches)$/],
+  ["Kuchen", /(kuchen|torte|torten|tarte|tartes|muffins?|cupcakes?|brownies?|cake|gugelhupf|strudel|biskuitrolle|stollen)$/],
+  ["Gebäck", /(geback|croissants?|plunder|brezeln?|hornchen|teilchen|schnecken?|berliner|krapfen|donuts?|zopf|hefezopf)$/],
+  ["Kekse", /(platzchen|kekse?|cookies?|makronen|lebkuchen|spekulatius|kipferl)$/],
+  ["Suppe", /(suppen?|eintopf|chowder|ramen|borschtsch)$/],
+  ["Salat", /salate?$/],
+  ["Pasta", /(nudeln?|pasta|spaghetti|lasagne|gnocchi|tortellini|ravioli|penne|tagliatelle|maultaschen|spatzle|makkaroni|cannelloni|fusilli|rigatoni|carbonara|bolognese)$/],
+  ["Reisgericht", /(risotto|paella|pilaw|pilau|reispfanne|reisgericht|reis|biryani|sushi)$/],
+  ["Auflauf", /(auflauf|auflaufe|gratin)$/],
+  ["Curry", /curry$/],
+  ["Burger", /burger$/],
+  ["Sandwich", /(sandwich|wrap|wraps|toast|panini|bagel)$/],
+  ["Frühstück", /(musli|granola|porridge|oats|haferbrei)$/],
+  ["Aufstrich", /(aufstrich|streichcreme)$/],
+  ["Dip", /(dip|dips|hummus|humus|guacamole|tzatziki)$/],
+  ["Soße", /(sosse|sossen|sauce|saucen|pesto|dressing|marinade|ketchup|chutney|salsa|remoulade|mayonnaise|vinaigrette|bechamel)$/],
+  ["Eingemachtes", /(marmelade|konfiture|gelee|relish|sauerkraut|kimchi|pickles?)$/],
+  ["Getränk", /(smoothie|saft|limonade|punsch|shake|cocktail|likor|gluhwein|tee|kaffee)$/],
+  ["Fleischgericht", /(braten|schnitzel|steak|gulasch|frikadellen?|bouletten|rouladen?|ragout|haxe|geschnetzeltes|bratwurst)$/],
+];
+
+/** Wörter, nach denen der Titel nur noch Beilagen nennt ("Pasta MIT Pesto"): der Kern steht davor. */
+const TITLE_BREAK = new Set(["mit", "und", "an", "auf", "in", "im", "vom", "von", "aus", "nach", "zu", "dazu", "ohne", "mal"]);
+
+function dishTags(input: TagInput): string[] {
+  const titleWords = tokenize(input.title);
+  const cut = titleWords.findIndex((w, i) => i > 0 && TITLE_BREAK.has(w));
+  const core = cut > 0 ? titleWords.slice(0, cut) : titleWords;
+  // Je Wort zählt nur die erste passende Regel ("Pfannkuchen" ist Dessert, nicht auch Kuchen).
+  const hit = (words: string[]): string[] => {
+    const ranks = new Set<number>();
+    for (const w of words) {
+      const i = DISH_RULES.findIndex(([, re]) => re.test(w));
+      if (i >= 0) ranks.add(i);
+    }
+    return [...ranks].sort((a, b) => a - b).map((i) => DISH_RULES[i]![0]);
+  };
+  let tags = hit(core);
+  if (tags.length === 0 && core.length < titleWords.length) tags = hit(titleWords);
+  if (tags.length > 0) return tags.slice(0, 2);
+
+  // Kein Treffer im Titel: aus Beschreibung und Schritten den Begriff nehmen, der mindestens dreimal vorkommt.
+  const words = tokenize([input.description ?? "", ...input.steps.map((s) => s.text)].join(" "));
+  const counts = new Map<number, number>();
+  for (const w of words) {
+    const i = DISH_RULES.findIndex(([, re]) => re.test(w));
+    if (i >= 0) counts.set(i, (counts.get(i) ?? 0) + 1);
+  }
+  const best = [...counts].filter(([, n]) => n >= 3).sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
+  return best ? [DISH_RULES[best[0]]![0]] : [];
+}
+
+// ---------------------------------------------------------------- Zubereitung
+
+/** Reihenfolge = Wichtigkeit (besondere Verfahren vor dem allgemeinen "Backofen"). Prüft den normalisierten Text. */
+const METHOD_RULES: [tag: string, re: RegExp][] = [
+  ["Sauerteig", /\b(sauerteig\w*|anstellgut\w*|roggenanstell\w*)\b/],
+  ["Grillen", /\b(grill\w*|holzkohle\w*|barbecue|bbq)\b/],
+  ["Schmoren", /\b(schmor\w*|brater|bratentopf|dutch oven)\b/],
+  ["Frittieren", /\b(frittier\w*|fritteuse|friteuse|heissluftfritteuse|airfryer)\b/],
+  ["Slow Cooker", /\b(slow cooker|schongarer|crock ?pot)\b/],
+  ["Schnellkochtopf", /\b(schnellkochtopf|dampfkochtopf|instant pot|multikocher)\b/],
+  ["Thermomix", /\b(thermomix|mixtopf|tm ?[3456])\b/],
+  ["Einkochen", /\b(einkoch\w*|einmach\w*|einwecken|eingeweckt|weckglas\w*|sterilisier\w*)\b/],
+  ["Fermentieren", /\b(fermentier\w*|milchsauer\w*)\b/],
+  ["Hefeteig", /\b(hefeteig|trockenhefe|frischhefe|backhefe|hefe|hefewurfel)\b/],
+  ["Backofen", /\b(backofen|ofen|vorheiz\w*|backblech\w*|backform\w*|kastenform\w*|springform\w*|ober unterhitze|umluft|backpapier|backstein\w*)\b/],
+];
+
+function methodTags(input: TagInput): string[] {
+  const text = normalizeText([input.title, input.description ?? "", ...input.steps.map((s) => s.text), ...input.ingredients.map((i) => i.name)].join(" "));
+  const found: string[] = [];
+  for (const [tag, re] of METHOD_RULES) if (re.test(text)) found.push(tag);
+  return found.slice(0, 2);
+}
+
+// ---------------------------------------------------------------- Aufwand
+
+function totalMinutes(t: TagInput["times"]): number {
+  if (!t) return 0;
+  return t.totalMinutes && t.totalMinutes > 0 ? t.totalMinutes : (t.prepMinutes ?? 0) + (t.cookMinutes ?? 0) + (t.restMinutes ?? 0);
+}
+
+const OVERNIGHT = /\b(uber nacht|ubernacht|nachtgare|am vorabend|am vortag|uber nacht im kuhlschrank)\b/;
+
+function effortTag(input: TagInput): string | null {
+  const total = totalMinutes(input.times);
+  const rest = input.times?.restMinutes ?? 0;
+  const text = normalizeText([input.description ?? "", ...input.steps.map((s) => s.text)].join(" "));
+  if (rest >= 480 || total >= 720 || OVERNIGHT.test(text)) return "Über Nacht";
+  const nIng = input.ingredients.length;
+  const nSteps = input.steps.length;
+  if (nSteps >= 25 || nIng >= 18) return "Aufwendig";
+  if (total > 0 && total <= 30) return "Schnell";
+  if (nIng > 0 && nSteps > 0 && nIng <= 7 && nSteps <= 6) return "Einfach";
+  return null;
+}
+
+// ---------------------------------------------------------------- Ernährung
+
+type Kind = "meat" | "fish" | "dairy" | "egg" | "honey" | "stock" | null;
+
+const PLANT_MARK = /(ersatz|vegan|pflanzlich|pflanzen|kokos|hafer|soja|mandel|reis|nuss|cashew|lupin|erbsen|dinkel|hanf|sesam|sonnenblume|kakao|shea|apfel|erdnuss|haselnuss)/;
+const MEAT = /^(fleisch\w*|\w*fleisch|\w*wurst|wurstchen|schinken\w*|speck\w*|salami|chorizo|bacon|pancetta|guanciale|prosciutto|mortadella|hahnchen\w*|huhn\w*|huhner\w*|pute|puten\w*|gans|ganse\w*|ente|enten\w*|rind|rinds|rinder\w*|kalb\w*|schwein\w*|lamm\w*|hammel\w*|leber\w*|steak\w*|gulasch|mett|\w*hack|schnitzel|keule\w*|knochen\w*|schmalz|gelatine|blattgelatine|aspik|sulze)$/;
+const FISH = /^(lachs\w*|fisch\w*|thunfisch\w*|forelle\w*|kabeljau\w*|dorsch\w*|garnele\w*|shrimp\w*|scampi|krabbe\w*|muschel\w*|tintenfisch\w*|kalmar\w*|sardelle\w*|sardine\w*|anchovis|anchovi\w*|hering\w*|matjes\w*|zander\w*|scholle\w*|seelachs\w*|hummer\w*|auster\w*|kaviar|surimi|worcester\w*)$/;
+const DAIRY = /^(milch\w*|\w*milch|sahne\w*|\w*sahne|butter|butter\w+|\w*kase|kase\w*|quark|joghurt|jogurt|yoghurt|skyr|schmand|mascarpone|mozzarella|parmesan|parmigiano|pecorino|gouda|emmentaler|cheddar|ricotta|feta|halloumi|gorgonzola|camembert|brie|kefir|molke|ghee|rahm|sauerrahm|schlagrahm|fraiche|laktose\w*|vollmilch\w*)$/;
+const EGG = /^(ei|eier|eier\w*|eigelb\w*|eiweiss\w*|eiklar|vollei|huhnerei\w*|mayonnaise|mayo|aioli|remoulade)$/;
+const STOCK = /^(bruhe|bouillon|fond|bruhwurfel|bruhpulver)$/;
+const FRUIT_FLESH = /(frucht|kokos|tomaten|kurbis|zitronen|orangen|mango|avocado|apfel|birnen|melonen|beeren)fleisch$/;
+
+/** `name` = normalisierter Zutatenname (nur der Name, nie die Anmerkung: "(für den Apfelkuchen)" darf nichts entschärfen). */
+function kindOf(token: string, name: string): Kind {
+  if (FRUIT_FLESH.test(token)) return null;
+  if (/^huhnerei/.test(token) || EGG.test(token)) return "egg";
+  if (token === "butterschmalz") return "dairy";
+  if (/^(erdnussbutter|mandelbutter|nussbutter|kakaobutter|sheabutter|kokosbutter|apfelbutter|sesambutter|cashewbutter)$/.test(token)) return null;
+  if (MEAT.test(token)) return "meat";
+  if (FISH.test(token)) return "fish";
+  if (DAIRY.test(token)) return PLANT_MARK.test(name) ? null : "dairy";
+  if (token === "honig" || token.startsWith("honig")) return "honey";
+  if (STOCK.test(token)) return "stock";
+  return null;
+}
+
+function dietTag(input: TagInput): string | null {
+  if (input.ingredients.length < 3) return null;
+  let meat = false, dairyEgg = false, honey = false, stock = false;
+  for (const ing of input.ingredients) {
+    const name = normalizeText(ing.name);
+    if (/(ersatz|vegan|pflanzlich)/.test(name)) continue; // "Eiersatz", "vegane Butter" usw.
+    for (const tok of tokenize(ing.name)) {
+      const k = kindOf(tok, name);
+      if (k === "meat" || k === "fish") meat = true;
+      else if (k === "dairy" || k === "egg") dairyEgg = true;
+      else if (k === "honey") honey = true;
+      else if (k === "stock" && !/\b(gemuse|pilz|vegetarisch)\w*/.test(name)) stock = true;
+    }
+  }
+  // Fleisch/Fisch: keine Aussage. Unbestimmte Brühe: keine Aussage, weil nicht erkennbar.
+  if (meat || stock) return null;
+  return dairyEgg || honey ? "vegetarisch" : "vegan";
+}
+
+/** Folgt aus dem Schlagwort (links) auch das rechte? ("vegan" ist auch "vegetarisch") */
+export const TAG_IMPLIES: Record<string, string[]> = { vegan: ["vegetarisch"] };
+
+export function expandTags(tags: readonly string[]): string[] {
+  const out = new Set(tags);
+  for (const t of tags) for (const i of TAG_IMPLIES[t] ?? []) out.add(i);
+  return [...out];
+}
+
+// ---------------------------------------------------------------- Zusammenbau
+
+/** Berechnete Schlagworte (ohne alte Kategorien), höchstens {@link MAX_TAGS}. */
+export function deriveTags(input: TagInput): string[] {
+  const out: string[] = [];
+  const push = (t: string | null) => { if (t && !out.includes(t)) out.push(t); };
+  dishTags(input).forEach(push);
+  methodTags(input).forEach(push);
+  push(effortTag(input));
+  push(dietTag(input));
+  return out.slice(0, MAX_TAGS);
+}
+
+export function tagInputOf(r: Pick<RecipeDoc, "title" | "description" | "notes" | "ingredients" | "steps" | "times">): TagInput {
+  return { title: r.title, description: r.description, notes: r.notes, ingredients: r.ingredients, steps: r.steps, times: r.times };
+}
+
+/**
+ * Alle Schlagworte eines Rezepts: zuerst die alten, von Hand vergebenen Kategorien (bleiben in den Daten
+ * unverändert und zählen als Schlagworte), dann die berechneten. Doppelte (ohne Groß-/Kleinschreibung) entfallen.
+ */
+export function recipeTags(r: Pick<RecipeDoc, "title" | "description" | "notes" | "ingredients" | "steps" | "times" | "categoryIds">, categories: readonly CategoryDoc[] = []): string[] {
+  const byId = new Map(categories.map((c) => [c._id, c.name]));
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const add = (t: string | undefined) => {
+    const name = (t ?? "").trim();
+    const key = normalizeText(name);
+    if (!name || seen.has(key)) return;
+    seen.add(key);
+    out.push(name);
+  };
+  for (const id of r.categoryIds ?? []) add(byId.get(id));
+  deriveTags(tagInputOf(r)).forEach(add);
+  return out;
+}
+
+/** Häufigkeit aller Schlagworte (mit Folgerung: "vegan" zählt auch für "vegetarisch"), häufigste zuerst. */
+export function tagCounts(lists: Iterable<readonly string[]>): { tag: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const tags of lists) for (const t of expandTags(tags)) counts.set(t, (counts.get(t) ?? 0) + 1);
+  return [...counts].map(([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag, "de"));
+}

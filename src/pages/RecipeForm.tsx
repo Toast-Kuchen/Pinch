@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  UNITS, emptyRecipe, formatAmount, newItemId, parseIngredientLine, parseQuantityPrefix, splitSteps,
+  UNITS, emptyRecipe, formatAmount, newItemId, parseIngredientLine, parseQuantityPrefix, recipeTags, splitSteps,
   type ImageSource, type Ingredient, type RecipeDoc, type Step,
 } from "@rezept/shared";
 import { actions } from "../db/actions.js";
@@ -51,7 +51,6 @@ export function RecipeForm(props: RecipeFormProps) {
     ...(props.initialImages ?? []).map((p, i) => ({ key: `new-${i}`, prepared: p.prepared, source: p.source, preview: URL.createObjectURL(p.prepared.thumb) })),
   ]);
   const [cover, setCover] = useState<string | null>(initial.coverImageId ?? initial.imageIds[0] ?? null);
-  const [catInput, setCatInput] = useState("");
   const [bulkIng, setBulkIng] = useState("");
   const [bulkSteps, setBulkSteps] = useState("");
   const [showBulk, setShowBulk] = useState<"ing" | "steps" | null>(null);
@@ -143,18 +142,6 @@ export function RecipeForm(props: RecipeFormProps) {
     setBulkSteps("");
     setShowBulk(null);
     toast(`${rows.length} Schritte hinzugefügt.`, "ok");
-  };
-
-  const addCategory = async () => {
-    const name = catInput.trim();
-    if (!name) return;
-    try {
-      const c = await actions.addCategory(name);
-      setR((x) => ({ ...x, categoryIds: x.categoryIds.includes(c._id) ? x.categoryIds : [...x.categoryIds, c._id] }));
-      setCatInput("");
-    } catch (e) {
-      toast((e as Error).message, "error");
-    }
   };
 
   // ---- Bilder ----
@@ -256,6 +243,8 @@ export function RecipeForm(props: RecipeFormProps) {
 
   const unitOptions = UNITS.map((u) => ({ key: u.key, label: u.label }));
 
+  const tags = recipeTags(r, app.categories);
+
   return (
     <>
     <form className="form" onSubmit={(e) => { e.preventDefault(); void save(); }} noValidate>
@@ -298,19 +287,16 @@ export function RecipeForm(props: RecipeFormProps) {
         ))}
       </div>
 
-      <fieldset className="field">
-        <legend>Kategorien</legend>
-        <div className="chips">
-          {app.categories.map((c) => (
-            <Chip key={c._id} active={r.categoryIds.includes(c._id)} onClick={() => set("categoryIds", r.categoryIds.includes(c._id) ? r.categoryIds.filter((x) => x !== c._id) : [...r.categoryIds, c._id])}>
-              {c.name}
-            </Chip>
-          ))}
-        </div>
-        <div className="row">
-          <input className="grow" aria-label="Neue Kategorie" placeholder="Neue Kategorie …" value={catInput} onChange={(e) => setCatInput(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), void addCategory())} />
-          <button type="button" className="btn" onClick={() => void addCategory()}>Anlegen</button>
-        </div>
+      <fieldset className="field" data-testid="form-tags">
+        <legend>Schlagworte (automatisch)</legend>
+        {tags.length > 0 ? (
+          <div className="chips">{tags.map((t) => <span key={t} className="chip"><span className="chip-main">{t}</span></span>)}</div>
+        ) : (
+          <p className="muted small">Noch keine: Sobald Titel, Zutaten und Schritte da sind, erscheinen sie hier.</p>
+        )}
+        <p className="muted small">
+          Pinch vergibt sie selbst aus Titel, Zutaten, Schritten und Zeiten und passt sie an, wenn du das Rezept änderst. „vegan“ und „vegetarisch“ beruhen nur auf erkennbaren Zutatennamen (Fleisch, Fisch, Ei, Milchprodukte, Honig, Gelatine); versteckte tierische Zutaten in Fertigprodukten erkennt Pinch nicht.
+        </p>
       </fieldset>
 
       <section aria-labelledby="f-ing-h">

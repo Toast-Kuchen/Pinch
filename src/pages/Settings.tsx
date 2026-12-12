@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { APP_VERSION, SCHEMA_VERSION } from "@rezept/shared";
 import { deleteAllData, getState, refreshStorage, renameDevice, useApp } from "../db/store.js";
 import { Header, Icon, confirmDialog, toast, type IconName } from "../components/index.js";
-import { buildExport, download, importExport } from "../lib/backup.js";
+import { buildExport, download } from "../lib/backup.js";
 import { fmtBytes, isIos, isStandalone } from "../lib/format.js";
 import { href } from "../lib/router.js";
 
@@ -17,8 +17,8 @@ export function Settings() {
   const doExport = async () => {
     setBusy("export");
     try {
-      const { blob, count } = await buildExport();
-      download(blob, `rezepte-sicherung-${new Date().toISOString().slice(0, 10)}.json`);
+      const { blob, count, name } = await buildExport();
+      download(blob, name);
       toast(`${count} Einträge gesichert (${fmtBytes(blob.size)}).`, "ok");
     } catch (e) {
       toast((e as Error).message, "error");
@@ -26,19 +26,6 @@ export function Settings() {
       setBusy(null);
     }
   };
-  const doImport = async (f: File | undefined) => {
-    if (!f) return;
-    setBusy("import");
-    try {
-      const r = await importExport(await f.text());
-      toast(`${r.added} Einträge ergänzt, ${r.skipped} waren schon vorhanden.`, "ok");
-    } catch (e) {
-      toast((e as Error).message, "error");
-    } finally {
-      setBusy(null);
-    }
-  };
-
   const doDeleteAll = async () => {
     const ok = await confirmDialog(
       "Alle Rezepte, Bilder, Kategorien und die Einkaufsliste werden von diesem Gerät gelöscht.\n\nDas lässt sich nicht rückgängig machen. Zurückholen kannst du nur etwas, das du vorher als Datei gesichert hast.",
@@ -55,15 +42,13 @@ export function Settings() {
     <div className="page">
       <Header title="Mehr" sub={`Version ${APP_VERSION}`} />
 
-      <Section title="Sicherung" icon="download">
-        <p className="muted small">Deine Rezepte und Bilder liegen nur auf diesem Gerät. Sichere sie deshalb regelmäßig als Datei, z. B. in iCloud Drive, auf dem NAS oder per AirDrop auf einem anderen Gerät.</p>
+      <Section title="Sicherung und Abgleich" icon="download">
+        <p className="muted small">Deine Rezepte und Bilder liegen nur auf diesem Gerät. Die Datei ist zugleich Sicherung und Weg auf ein anderes Gerät: auf dem einen Gerät erzeugen (z. B. in iCloud Drive, auf dem NAS oder per AirDrop ablegen), auf dem anderen einlesen. Vor dem Einlesen siehst du, was neu ist, was sich ändert und was sich widerspricht.</p>
         <div className="row wrap">
-          <button className="btn primary" disabled={!!busy} onClick={() => void doExport()}><Icon name="download" size={18} /> Alles als Datei sichern</button>
-          <label className="btn file-btn"><Icon name="plus" size={18} /> Sicherung einlesen
-            <input type="file" accept="application/json,.json" hidden onChange={(e) => { void doImport(e.target.files?.[0]); e.target.value = ""; }} />
-          </label>
+          <button className="btn primary" disabled={!!busy} onClick={() => void doExport()} data-testid="export"><Icon name="download" size={18} /> Alles als Datei sichern</button>
+          <a className="btn" href={href("abgleich")} data-testid="to-sync"><Icon name="file" size={18} /> Datei einlesen</a>
         </div>
-        <p className="muted small">Das Einlesen ergänzt nur Einträge, die hier noch fehlen, und überschreibt nichts. Geänderte Rezepte werden damit noch nicht abgeglichen.</p>
+        <p className="muted small">Die Einkaufsliste gehört zum jeweiligen Gerät und wird nicht abgeglichen.</p>
       </Section>
 
       {app.conflicts.length > 0 && (

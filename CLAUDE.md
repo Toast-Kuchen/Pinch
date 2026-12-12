@@ -2,20 +2,21 @@
 
 Private Rezeptsammlung als installierbare Web-App (PWA), offline-first, iPhone zuerst, deutsche Oberfläche.
 Live: https://toast-kuchen.github.io/Pinch/ (GitHub Pages aus `main`, per GitHub Actions gebaut; öffentliches Repo – keine Geheimnisse committen).
-Version 2.1.0 (`APP_VERSION` in `src/shared/index.ts`, `version` in `package.json`).
+Version 2.2.0 (`APP_VERSION` in `src/shared/index.ts`, `version` in `package.json`).
 
 ## Ziel und Stand
 
 - Pinch läuft **ohne Server**: kein Raspberry-Pi-Dienst, kein CouchDB, kein Docker, keine Anmeldung. Alle Daten liegen auf dem Gerät. Backup und Abgleich zwischen Telefonen laufen über eine Datei (Export/Import).
 - Das Repo wurde aus dem Programmpaket vom 25.11.2026 übernommen (früher Monorepo mit Backend). Seit 2.0.0 sind alle Server-Teile aus dem Frontend entfernt (Sync, Anmeldung, Server-API, Server-Import, Bildsuche, automatische Übersetzung). Es gibt keine Anfragen an `/api` oder `/db` mehr; nicht wieder einbauen.
 - **Bilder:** Jedes Rezept zeigt ein Bild: eigenes Foto, ein Vorschlag von Wikimedia Commons oder das Standardbild (`RecipeCover` in `src/components/ui.tsx`, Farbe und Buchstabe aus dem Rezeptnamen). Ein neues Rezept ohne Bild bekommt nach dem Speichern einmal die Auswahl angeboten (`src/lib/imagePrompt.ts`). Gespeichert wird weiter ohne Bildzwang.
-- **Heute im Import:** nur Text einfügen (auch für Webseiten per Copy and paste). Foto und PDF folgen (Fahrplan 3). Übersetzung nur von Hand (Vorlage aus dem Original). Der Export (`src/lib/backup.ts`) ist noch die einfache Fassung (ohne Historie).
+- **Heute im Import:** nur Text einfügen (auch für Webseiten per Copy and paste). Foto und PDF folgen (Fahrplan 3). Übersetzung nur von Hand (Vorlage aus dem Original).
+- **Abgleich per Datei (seit 2.2.0):** Die Datei (`EXPORT_VERSION` 2, `src/db/transfer.ts`) enthält pro Dokument alle aktuellen Versionen mit Revisionskette, Löschvermerke und Bilder als Base64. Beim Einlesen vergleicht `analyzeFile` die Ketten (`src/shared/syncplan.ts`, reine Funktion `classify`) und zeigt eine Vorschau (`src/pages/FileSync.tsx`, Route `#/abgleich`); geschrieben wird erst nach Bestätigung, mit `new_edits:false` (gleiche Revisionen wie auf dem anderen Gerät). Regeln: Fortsetzung = aktualisieren; unabhängig geändert = Konflikt (beide Fassungen bleiben, Entscheidung in der Konfliktansicht); gleicher Inhalt mit anderem Verlauf wird still zusammengeführt; **Löschungen werden nur nach Haken übernommen** (Vorauswahl aus); hier gelöscht und dort weiter bearbeitet = Wiederherstellen anbieten; Kategorien gleichen Namens: die kleinere ID gilt auf beiden Geräten; Einkaufsliste nur auf ausdrücklichen Wunsch (ergänzen, nie abgleichen); entfernte Übersetzungen und Bilder werden nicht abgeglichen. Alte Dateien (Version 1, ohne Verlauf) werden nur ergänzt. Wer die Dateiformat ändert, erhöht `EXPORT_VERSION` und liest ältere Fassungen weiter.
 - Anforderungen (unverändert): Rezepte, Kategorien, Favoriten, Bilder (jedes Rezept hat mindestens eins), Suche nach Name, Zutaten, Kategorie, Portionsumrechnung ohne das Original zu ändern, Einkaufsliste (pro Telefon, wird nicht abgeglichen), Import aus Text, Foto, PDF und Webseite mit bearbeitbarer Vorschau und Duplikatwarnung, Mehrsprachigkeit (Original bleibt, Übersetzung verknüpft), nichts geht still verloren (Löschvermerke, sichtbare Konflikte).
 
 ## Fahrplan
 
 1. ~~Server-Teile entfernen~~ (erledigt in 2.0.0).
-2. **Abgleich per Datei:** Die Exportdatei enthält pro Dokument die Änderungshistorie (PouchDB-Revisionen) und die Löschvermerke. Beim Einlesen zeigt die App vorab eine Vorschau: neu (ergänzen), Datei ist Fortsetzung der lokalen Fassung (aktualisieren), lokale Fassung ist neuer (nichts tun), beide unabhängig geändert (Differenzansicht der vorhandenen Konfliktansicht), dort gelöscht (nachfragen). Kategorien mit gleichem Namen zusammenführen. Die Einkaufsliste wird nicht abgeglichen. Vorher mit einem kleinen Test zweier Datenbanken absichern (`test/conflicts.test.ts` prüft schon, dass Historie per `new_edits:false` übertragbar ist). Der heutige Export (`src/lib/backup.ts`) lässt Historie und Löschvermerke weg und überspringt Vorhandenes.
+2. ~~Abgleich per Datei~~ (erledigt in 2.2.0).
 3. **Foto- und PDF-Import im Gerät** (Tesseract.js, pdf.js), wie im Schwesterprojekt TripBase.
 4. **Webseitenimport:** zunächst Text einfügen (Parser `src/shared/recipeText.ts`, schema.org-Auswertung in `src/shared/schemaorg.ts`). Ein Browser darf fremde Seiten nicht selbst abrufen, weitere Wege (iOS-Kurzbefehl, Abruf-Dienst) sind offen.
 

@@ -5,6 +5,7 @@ import { applyUpdate } from "./lib/pwa.js";
 import { href, useRoute } from "./lib/router.js";
 import { Categories } from "./pages/Categories.js";
 import { ConflictDetailPage, ConflictList } from "./pages/Conflicts.js";
+import { FileSyncPage } from "./pages/FileSync.js";
 import { ImportPage } from "./pages/Import.js";
 import { RecipeEdit } from "./pages/RecipeEdit.js";
 import { RecipeList } from "./pages/RecipeList.js";
@@ -95,6 +96,10 @@ export function App() {
       break;
     case "kategorien":
       page = <Categories />;
+      tab = "einstellungen";
+      break;
+    case "abgleich":
+      page = <FileSyncPage />;
       tab = "einstellungen";
       break;
     case "konflikte":

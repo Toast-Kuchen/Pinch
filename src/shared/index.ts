@@ -11,9 +11,10 @@ export * from "./duplicates.js";
 export * from "./recipeText.js";
 export * from "./schemaorg.js";
 export * from "./conflicts.js";
+export * from "./syncplan.js";
 export * from "./migrate.js";
 export * from "./translation.js";
 
 /** Name der lokalen Datenbank auf dem Gerät. */
 export const DB_NAME = "rezepte";
-export const APP_VERSION = "2.1.0";
+export const APP_VERSION = "2.2.0";

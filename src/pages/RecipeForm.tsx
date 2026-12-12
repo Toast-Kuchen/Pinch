@@ -274,7 +274,7 @@ export function RecipeForm(props: RecipeFormProps) {
       </div>
       <div className="field">
         <label htmlFor="f-desc">Beschreibung</label>
-        <textarea id="f-desc" rows={2} value={r.description} onChange={(e) => set("description", e.target.value)} />
+        <textarea id="f-desc" rows={7} value={r.description} onChange={(e) => set("description", e.target.value)} />
       </div>
 
       <div className="grid3">

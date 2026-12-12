@@ -1,5 +1,9 @@
 # Änderungsprotokoll
 
+## 2.3.3 – 12.12.2026 – Beschreibungsfeld größer
+
+- Das Feld „Beschreibung“ im Rezeptformular (und in der Übersetzung) zeigt jetzt 7 statt 2 bzw. 3 Zeilen. Importierte Rezepte bringen oft längere Texte mit (Hinweise, Zubehör, Nährwerte), die vorher nur über Scrollen im kleinen Feld lesbar waren. Weiter vergrößerbar per Ziehen.
+
 ## 2.3.2 – 12.12.2026 – Rezeptkarte in Webseiten erkennen, Handschrift und Bildseiten ehrlich melden
 
 Rückmeldung vom iPhone: Bei einem PDF von einem Foodblog (23 Seiten) wurde der Inhalt gut gelesen, aber falsch zugeordnet (Fließtext als Zutaten, Kommentare als Schritte, Titel „Der Foodblog für“, 500 Portionen). Ein handgeschriebenes Rezept wurde gar nicht erkannt.

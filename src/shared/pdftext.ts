@@ -68,13 +68,13 @@ export function pagesText(pages: readonly (readonly TextPart[])[]): string {
 
 /**
  * Erkannten Text (Texterkennung oder PDF) vor dem Auswerten aufräumen: einheitliche Zeilenenden, Seitenumbrüche als Leerzeile,
- * weiche Trennstriche weg, am Zeilenende getrennte Wörter („Zuberei-“ / „tung“) wieder verbinden, überflüssigen Leerraum entfernen.
+ * weiche Trennstriche, unsichtbare Zeichen und Symbolzeichen aus Icon-Schriften (Private-Use-Bereich, in PDFs von Webseiten häufig) weg, am Zeilenende getrennte Wörter („Zuberei-“ / „tung“) wieder verbinden, überflüssigen Leerraum entfernen.
  */
 export function cleanScanText(raw: string): string {
   return raw
     .replace(/\r\n?/g, "\n")
     .replace(/\f/g, "\n\n")
-    .replace(/­/g, "")
+    .replace(/[\u00ad\u200b-\u200d\u2060\ufeff\ufffd\p{Co}]/gu, "")
     .replace(/(\p{L})-\n(\p{Ll})/gu, "$1$2")
     .replace(/[ \t]+/g, " ")
     .replace(/ ?\n ?/g, "\n")

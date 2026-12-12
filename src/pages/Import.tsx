@@ -101,7 +101,14 @@ export function ImportPage() {
       const n = res.notes.map((text) => ({ text, warn: true }));
       if (res.text.trim()) {
         addText(res.text, "pdf", res.how === "ocr");
-        n.unshift({ text: res.how === "ocr" ? "Scan erkannt, Text per Texterkennung gelesen. Bitte unten prüfen und Lesefehler korrigieren." : "Text aus dem PDF übernommen. Bitte unten prüfen.", warn: false });
+        const all = res.pages > 1 ? `Alle ${res.pages} Seiten gelesen. ` : "";
+        const info =
+          res.how !== "ocr"
+            ? `${all}Text aus dem PDF übernommen. Bitte unten prüfen.`
+            : res.ocrPages === res.pages
+              ? `${all}Scan erkannt, Text per Texterkennung gelesen. Bitte unten prüfen und Lesefehler korrigieren.`
+              : `${all}${res.ocrPages} von ${res.pages} Seiten waren Bilder und wurden per Texterkennung gelesen. Bitte unten prüfen und Lesefehler korrigieren.`;
+        n.unshift({ text: info, warn: false });
       }
       setNotes(n);
     });

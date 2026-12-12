@@ -73,3 +73,18 @@ export function ingredientKey(name: string): string {
   const toks = tokenize(name).filter((t) => !["frisch", "frische", "frischer", "fresh", "bio", "and", "und"].includes(t));
   return toks.map(stem).join(" ");
 }
+
+/**
+ * Kurzer Anzeigetext für einen Link: der Domainname ohne "www." (und ohne Pfad).
+ * Das Linkziel bleibt die volle Adresse; lange Adressen mit Kennungen sprengen sonst die Zeile.
+ * Keine gültige Adresse: der Text unverändert.
+ */
+export function linkLabel(url: string): string {
+  const raw = url.trim();
+  try {
+    const host = new URL(raw).hostname.replace(/^www\./i, "");
+    return host || raw;
+  } catch {
+    return raw;
+  }
+}

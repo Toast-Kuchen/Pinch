@@ -198,7 +198,8 @@ div.recipe-ph { display: flex; align-items: center; justify-content: center; ove
 .step.done { opacity: .5; }
 .step.done .pre { text-decoration: line-through; }
 .switch { display: inline-flex; gap: 8px; align-items: center; }
-.source p { margin: 4px 0; }
+.source p { margin: 4px 0; overflow-wrap: anywhere; }
+.source a { overflow-wrap: anywhere; word-break: break-word; }
 .check-list { list-style: none; padding: 0; margin: 8px 0; max-height: 50vh; overflow: auto; }
 .check { display: flex; gap: 12px; align-items: center; padding: 8px 0; min-height: 44px; }
 

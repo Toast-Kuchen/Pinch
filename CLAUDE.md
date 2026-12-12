@@ -2,7 +2,7 @@
 
 Private Rezeptsammlung als installierbare Web-App (PWA), offline-first, iPhone zuerst, deutsche Oberfläche.
 Live: https://toast-kuchen.github.io/Pinch/ (GitHub Pages aus `main`, per GitHub Actions gebaut; öffentliches Repo – keine Geheimnisse committen).
-Version 2.3.2 (`APP_VERSION` in `src/shared/index.ts`, `version` in `package.json`).
+Version 2.3.3 (`APP_VERSION` in `src/shared/index.ts`, `version` in `package.json`).
 
 ## Ziel und Stand
 

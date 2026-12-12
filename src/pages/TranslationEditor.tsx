@@ -41,7 +41,7 @@ export function TranslationEditor({ recipe, translation, onClose }: { recipe: Re
       </div>
       <div className="field">
         <label htmlFor="tr-desc">Beschreibung</label>
-        <textarea id="tr-desc" rows={3} value={t.description} onChange={(e) => setT({ ...t, description: e.target.value })} />
+        <textarea id="tr-desc" rows={7} value={t.description} onChange={(e) => setT({ ...t, description: e.target.value })} />
         {recipe.description && <small className="muted pre">Original: {recipe.description}</small>}
       </div>
       <h3>Zutaten</h3>

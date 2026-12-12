@@ -2,6 +2,7 @@
  * Offline-Suche: läuft vollständig im Speicher auf der lokalen Rezeptkopie.
  */
 import type { CategoryDoc, RecipeDoc, TranslationDoc } from "./model.js";
+import { expandTags, recipeTags } from "./tags.js";
 import { normalizeText, stem, tokenize } from "./text.js";
 
 export interface IndexEntry {
@@ -11,19 +12,26 @@ export interface IndexEntry {
   haystack: string; // Beschreibung, Notizen, Quelle (normalisiert)
   ingredientWords: string[][]; // je Zutat: Wörter (normalisiert)
   ingredientNames: string[]; // Originalnamen
-  categoryNames: string; // normalisiert
+  /** Schlagworte (alte Kategorien zuerst, dann berechnete), wie angezeigt */
+  tags: string[];
+  /** Schlagworte normalisiert, zum Suchen */
+  tagText: string;
+  /** Schlagworte mit Folgerung ("vegan" gilt auch als "vegetarisch"), normalisiert, zum Filtern */
+  tagKeys: Set<string>;
   translationTitle: string; // normalisiert
   translationText: string; // normalisiert
 }
 
 export interface SearchQuery {
-  /** Freitext (Name, Zutat, Kategorie …); alle Wörter müssen vorkommen */
+  /** Freitext (Name, Zutat, Schlagwort …); alle Wörter müssen vorkommen */
   text?: string;
   /** Zutaten-Filter */
   ingredients?: string[];
   /** "all": alle Zutaten müssen vorkommen; "any": mindestens eine */
   ingredientMode?: "all" | "any";
   categoryIds?: string[];
+  /** Schlagwort-Filter (Anzeigenamen): das Rezept muss alle haben */
+  tags?: string[];
   favoritesOnly?: boolean;
 }
 
@@ -31,6 +39,7 @@ export interface SearchResult {
   id: string;
   recipe: RecipeDoc;
   score: number;
+  tags: string[];
   matchedIngredients: string[];
   missingIngredients: string[];
 }
@@ -40,7 +49,6 @@ export function buildIndex(
   categories: readonly CategoryDoc[] = [],
   translations: readonly TranslationDoc[] = [],
 ): IndexEntry[] {
-  const catName = new Map(categories.map((c) => [c._id, c.name]));
   const trByRecipe = new Map<string, TranslationDoc[]>();
   for (const t of translations) {
     const arr = trByRecipe.get(t.recipeId) ?? [];
@@ -49,6 +57,7 @@ export function buildIndex(
   }
   return recipes.map((r) => {
     const trs = trByRecipe.get(r._id) ?? [];
+    const tags = recipeTags(r, categories);
     return {
       id: r._id,
       recipe: r,
@@ -56,7 +65,9 @@ export function buildIndex(
       haystack: normalizeText([r.description, r.notes, r.source?.title, r.source?.author].filter(Boolean).join(" ")),
       ingredientWords: r.ingredients.map((i) => tokenize(i.name)),
       ingredientNames: r.ingredients.map((i) => i.name),
-      categoryNames: normalizeText(r.categoryIds.map((id) => catName.get(id) ?? "").join(" ")),
+      tags,
+      tagText: normalizeText(tags.join(" ")),
+      tagKeys: new Set(expandTags(tags).map((t) => normalizeText(t))),
       translationTitle: normalizeText(trs.map((t) => t.title).join(" ")),
       translationText: normalizeText(trs.flatMap((t) => [t.description, ...t.ingredients.map((i) => i.name)]).join(" ")),
     };
@@ -84,12 +95,14 @@ export function searchRecipes(index: readonly IndexEntry[], query: SearchQuery):
   const ingTerms = (query.ingredients ?? []).map((i) => tokenize(i)).filter((t) => t.length > 0);
   const mode = query.ingredientMode ?? "all";
   const cats = query.categoryIds ?? [];
+  const wantTags = (query.tags ?? []).map((t) => normalizeText(t)).filter(Boolean);
   const results: SearchResult[] = [];
 
   for (const e of index) {
     const r = e.recipe;
     if (query.favoritesOnly && !r.favorite) continue;
     if (cats.length > 0 && !cats.some((c) => r.categoryIds.includes(c))) continue;
+    if (wantTags.length > 0 && !wantTags.every((t) => e.tagKeys.has(t))) continue;
 
     let score = 0;
     let ok = true;
@@ -97,12 +110,12 @@ export function searchRecipes(index: readonly IndexEntry[], query: SearchQuery):
       const inTitle = tok.length > 0 && e.title.split(" ").some((w) => wordMatches(tok, w));
       const inTrTitle = e.translationTitle.split(" ").some((w) => wordMatches(tok, w));
       const inIng = e.ingredientWords.some((ws) => ws.some((w) => wordMatches(tok, w)));
-      const inCat = e.categoryNames.split(" ").some((w) => wordMatches(tok, w));
+      const inTag = e.tagText.split(" ").some((w) => wordMatches(tok, w));
       const inText = e.haystack.includes(tok) || e.translationText.includes(tok);
       if (inTitle) score += 10;
       else if (inTrTitle) score += 8;
       else if (inIng) score += 5;
-      else if (inCat) score += 4;
+      else if (inTag) score += 4;
       else if (inText) score += 2;
       else {
         ok = false;
@@ -124,7 +137,7 @@ export function searchRecipes(index: readonly IndexEntry[], query: SearchQuery):
       score += matched.length * 6;
     }
     if (r.favorite) score += 1;
-    results.push({ id: r._id, recipe: r, score, matchedIngredients: matched, missingIngredients: missing });
+    results.push({ id: r._id, recipe: r, score, tags: e.tags, matchedIngredients: matched, missingIngredients: missing });
   }
 
   results.sort((a, b) => b.score - a.score || a.recipe.title.localeCompare(b.recipe.title, "de"));

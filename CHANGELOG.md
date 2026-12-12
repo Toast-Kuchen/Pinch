@@ -1,5 +1,19 @@
 # Änderungsprotokoll
 
+## 2.5.0 – 12.12.2026 – Schlagworte statt Kategorien: Pinch vergibt sie selbst
+
+Wunsch: Keine von Hand gepflegten Kategorien mehr, sondern Schlagworte aus dem Inhalt des Rezepts, nur die wichtigsten, damit sich später gezielt danach suchen lässt. Entscheidungen des Nutzers: Kategorien durch Schlagworte ersetzen; rein automatisch, nicht von Hand änderbar; Gerichtsart, Ernährung, Aufwand und Zubereitung (keine Hauptzutat).
+
+- **Automatische Schlagworte:** höchstens 6 je Rezept, berechnet aus Titel, Beschreibung, Zutaten, Schritten und Zeiten (`src/shared/tags.ts`). **Gerichtsart** (Brot, Brötchen, Kuchen, Suppe, Salat, Pasta, Auflauf, Curry, Dessert, Soße, Beilage …), **Zubereitung** (Sauerteig, Hefeteig, Backofen, Grillen, Schmoren, Frittieren, Slow Cooker, Einkochen …), **Aufwand** (Über Nacht, Aufwendig, Schnell, Einfach), **Ernährung** (vegan, vegetarisch).
+- **Berechnet, nicht gespeichert:** Es ändert sich nichts an den Rezepten oder an der Datei für den Abgleich (kein neues Feld, keine Migration, keine Scheinkonflikte zwischen Telefonen). Ändert man Titel oder Zutaten, ändern sich die Schlagworte sofort mit.
+- **Ernährung bewusst vorsichtig:** Nur aus erkennbaren Zutatennamen und erst ab drei Zutaten. Ersatzprodukte („vegane Butter“, „Eiersatz“, „Kokosmilch“) zählen nicht als tierisch. Bei Fleisch, Fisch oder unbestimmter Brühe vergibt Pinch **keine** Ernährungsangabe. „vegan“ gilt auch als „vegetarisch“. Versteckte tierische Zutaten in Fertigprodukten erkennt Pinch nicht (das steht auch im Formular).
+- **Liste:** Neuer Chip „Schlagworte“ öffnet eine Karte mit allen vorhandenen Schlagworten und der Zahl der Rezepte. Mehrere gewählte Schlagworte müssen **alle** passen (bei den alten Kategorien reichte eines). Die Suche findet Schlagworte auch im Freitext („vegan“, „Suppe“); Platzhalter: „Name, Zutat oder Schlagwort …“. Die Kartenzeile zeigt die ersten zwei Schlagworte.
+- **Rezeptansicht:** Schlagworte als Chips; Antippen öffnet die Liste mit diesem Schlagwort.
+- **Formular und Import-Vorschau:** Die Kategorieauswahl und „Neue Kategorie“ entfallen. Stattdessen eine schreibgeschützte Vorschau „Schlagworte (automatisch)“, die beim Tippen mitläuft.
+- **Alte Kategorien:** Bleiben erhalten und erscheinen als Schlagworte (vor den berechneten). Neu anlegen geht nicht mehr. Unter „Mehr“ → „Alte Kategorien aufräumen (n)“ lassen sie sich umbenennen und löschen; der Eintrag erscheint nur, solange es welche gibt. Dateien mit Kategorien (auch ältere) lassen sich weiter einlesen.
+- **Enthalten (aus 2.4.0, noch nicht gemergt):** der Branch baut auf `claude/ki-import` (Pull Request #11) auf.
+- Teststand: Typprüfung, 264 Tests (22 neu: 20 für die Regeln mit erfundenen Rezepten, 2 für Suche und Filter), Build, Browsertest in Chrome mit der gebauten App und einer Datei mit alten Kategorien (33 Prüfungen: Schlagworte automatisch in Liste, Ansicht, Formular und Import-Vorschau, Zähler, Filter mit „und“, vegan ⇒ vegetarisch, Freitextsuche, Antippen in der Ansicht, Titeländerung im Formular, alte Kategorien als Schlagworte und Aufräumen, kein Überlauf, keine Konsolenfehler); dazu die bisherigen Browsertests (KI-Import, Link, Rezeptkarte, Start, Bilder, Foto/PDF, Abgleich) unverändert grün. **Nicht geprüft:** iPhone/Safari; die Regeln sind Heuristiken und an erfundenen und wenigen echten Rezepten (Brötchen, Brot, Pesto, Carbonara) entwickelt, wie gut sie in der ganzen Sammlung treffen, zeigt erst der Gebrauch.
+
 ## 2.4.0 – 12.12.2026 – KI-Import: Rezepte als JSON einfügen, Anweisung für die KI per Knopf kopieren
 
 Wunsch: Eine KI soll ein Rezept von einem Link (oder aus einem Foto oder PDF, auch Handschrift) lesen und in einem Format liefern, das sich ohne Upload einfügen lässt. Die Anweisung für die KI soll aus der App heraus kopierbar sein, nicht als Datei.

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { searchRecipes, type RecipeDoc } from "@rezept/shared";
+import { searchRecipes, tagCounts, type RecipeDoc } from "@rezept/shared";
 import { actions } from "../db/actions.js";
 import { useApp } from "../db/store.js";
 import { Chip, Empty, Header, Icon, IconButton, RecipeCover, toast } from "../components/index.js";
@@ -10,14 +10,22 @@ interface Filters {
   text: string;
   ingredients: string[];
   mode: "all" | "any";
-  cats: string[];
+  /** gewählte Schlagworte (alle müssen passen) */
+  tags: string[];
   favs: boolean;
   sort: "relevance" | "az" | "recent";
   ingOpen: boolean;
+  tagsOpen: boolean;
 }
 
 /** Bleibt beim Wechsel zwischen Seiten erhalten. */
-let kept: Filters = { text: "", ingredients: [], mode: "all", cats: [], favs: false, sort: "az", ingOpen: false };
+let kept: Filters = { text: "", ingredients: [], mode: "all", tags: [], favs: false, sort: "az", ingOpen: false, tagsOpen: false };
+
+/** Aus der Rezeptansicht: die Liste mit genau diesem Schlagwort öffnen. */
+export function showTag(tag: string): void {
+  kept = { ...kept, text: "", ingredients: [], favs: false, tags: [tag], tagsOpen: true };
+  navigate("/");
+}
 
 export const coverOf = (r: RecipeDoc): string | null => r.coverImageId ?? r.imageIds[0] ?? null;
 
@@ -36,13 +44,13 @@ export function RecipeList() {
       text: f.text,
       ingredients: f.ingredients,
       ingredientMode: f.mode,
-      categoryIds: f.cats,
+      tags: f.tags,
       favoritesOnly: f.favs,
     });
     if (f.sort === "az") return [...res].sort((a, b) => a.recipe.title.localeCompare(b.recipe.title, "de"));
     if (f.sort === "recent") return [...res].sort((a, b) => b.recipe.updatedAt.localeCompare(a.recipe.updatedAt));
     return res;
-  }, [app.index, f.text, f.ingredients, f.mode, f.cats, f.favs, f.sort]);
+  }, [app.index, f.text, f.ingredients, f.mode, f.tags, f.favs, f.sort]);
 
   const addIngredient = () => {
     const parts = ingInput.split(/[,;\n]/).map((s) => s.trim()).filter(Boolean);
@@ -50,7 +58,8 @@ export function RecipeList() {
     update({ ingredients: [...new Set([...f.ingredients, ...parts])] });
     setIngInput("");
   };
-  const anyFilter = searching || f.cats.length > 0 || f.favs;
+  const anyFilter = searching || f.tags.length > 0 || f.favs;
+  const allTags = useMemo(() => tagCounts(app.index.map((e) => e.tags)), [app.index]);
   const total = app.recipes.length;
 
   return (
@@ -78,7 +87,7 @@ export function RecipeList() {
               inputMode="search"
               enterKeyHint="search"
               aria-label="Rezepte durchsuchen"
-              placeholder="Name, Zutat oder Kategorie …"
+              placeholder="Name, Zutat oder Schlagwort …"
               value={f.text}
               onChange={(e) => update({ text: e.target.value })}
               autoCapitalize="none"
@@ -89,12 +98,29 @@ export function RecipeList() {
           <div className="filters" role="group" aria-label="Filter">
             <Chip active={f.favs} onClick={() => update({ favs: !f.favs })} testId="chip-favs">♥ Favoriten</Chip>
             <Chip active={f.ingOpen || f.ingredients.length > 0} onClick={() => update({ ingOpen: !f.ingOpen })} testId="chip-ingredients">Zutaten-Suche{f.ingredients.length ? ` (${f.ingredients.length})` : ""}</Chip>
-            {app.categories.map((c) => (
-              <Chip key={c._id} active={f.cats.includes(c._id)} onClick={() => update({ cats: f.cats.includes(c._id) ? f.cats.filter((x) => x !== c._id) : [...f.cats, c._id] })}>
-                {c.name}
-              </Chip>
-            ))}
+            {allTags.length > 0 && (
+              <Chip active={f.tagsOpen || f.tags.length > 0} onClick={() => update({ tagsOpen: !f.tagsOpen })} testId="chip-tags">Schlagworte{f.tags.length ? ` (${f.tags.length})` : ""}</Chip>
+            )}
           </div>
+
+          {(f.tagsOpen || f.tags.length > 0) && allTags.length > 0 && (
+            <section className="card tag-filter" aria-label="Nach Schlagworten filtern" data-testid="tag-filter">
+              <p className="muted small">Pinch vergibt Schlagworte selbst, aus Titel, Zutaten, Schritten und Zeiten. Mehrere gewählte müssen alle passen.</p>
+              <div className="chips">
+                {allTags.map(({ tag, count }) => (
+                  <Chip
+                    key={tag}
+                    active={f.tags.includes(tag)}
+                    onClick={() => update({ tags: f.tags.includes(tag) ? f.tags.filter((x) => x !== tag) : [...f.tags, tag] })}
+                    testId={`tag-${tag}`}
+                  >
+                    {tag}<span className="chip-count">{count}</span>
+                  </Chip>
+                ))}
+              </div>
+              {f.tags.length > 0 && <button type="button" className="btn small-btn" onClick={() => update({ tags: [] })}>Auswahl aufheben</button>}
+            </section>
+          )}
 
           {(f.ingOpen || f.ingredients.length > 0) && (
             <section className="card ing-search" aria-label="Suche nach Zutaten">
@@ -138,7 +164,7 @@ export function RecipeList() {
               </select>
             </label>
             {anyFilter && (
-              <button className="btn ghost small-btn" onClick={() => { update({ text: "", ingredients: [], cats: [], favs: false }); setIngInput(""); }}>Zurücksetzen</button>
+              <button className="btn ghost small-btn" onClick={() => { update({ text: "", ingredients: [], tags: [], favs: false }); setIngInput(""); }}>Zurücksetzen</button>
             )}
           </div>
 
@@ -159,7 +185,7 @@ export function RecipeList() {
                       <div className="recipe-meta">
                         <strong className="recipe-title">{rec.title}</strong>
                         <span className="muted small">
-                          {[mins ? fmtMinutes(mins) : "", rec.servings ? `${rec.servings} Port.` : "", ...rec.categoryIds.map((id) => app.categories.find((c) => c._id === id)?.name ?? "")].filter(Boolean).join(" · ")}
+                          {[mins ? fmtMinutes(mins) : "", rec.servings ? `${rec.servings} Port.` : "", ...r.tags.slice(0, 2)].filter(Boolean).join(" · ")}
                         </span>
                         {f.ingredients.length > 0 && r.missingIngredients.length > 0 && (
                           <span className="small warn-text">Fehlt: {r.missingIngredients.join(", ")}</span>

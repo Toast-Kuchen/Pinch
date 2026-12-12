@@ -51,6 +51,19 @@ describe("Suche", () => {
     expect(titles({ favoritesOnly: true })).toEqual(["Spaghetti Carbonara"]);
     expect(titles({ favoritesOnly: true, text: "kuchen" })).toEqual([]);
   });
+  it("Schlagwort-Filter: berechnete und alte Kategorien, alle müssen passen, vegan gilt auch als vegetarisch", () => {
+    expect(titles({ tags: ["Suppe"] })).toEqual(["Tomatensuppe"]);
+    expect(titles({ tags: ["suppe", "vegetarisch"] })).toEqual(["Tomatensuppe"]);
+    expect(titles({ tags: ["Suppe", "Pasta"] })).toEqual([]);
+    expect(titles({ tags: ["Kuchen"] })).toEqual(["Apfelkuchen"]);
+    expect(titles({ tags: ["vegetarisch"] })).toContain("Reispfanne");
+    expect(titles({ tags: ["vegan"] })).toEqual(["Reispfanne"]);
+  });
+  it("Schlagwörter stehen im Index und im Ergebnis, auch im Freitext auffindbar", () => {
+    expect(searchRecipes(index, { text: "carbonara" })[0]?.tags).toContain("Pasta");
+    expect(titles({ text: "suppe" })).toContain("Tomatensuppe");
+    expect(titles({ text: "vegan" })).toEqual(["Reispfanne"]);
+  });
   it("Kategoriename im Freitext", () => {
     expect(titles({ text: "kuchen" })).toEqual(["Apfelkuchen"]);
   });

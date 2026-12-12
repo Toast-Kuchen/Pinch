@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  draftsFromIngredients, scaleIngredients, translationOutdated, formatAmount, linkLabel,
+  draftsFromIngredients, scaleIngredients, translationOutdated, formatAmount, linkLabel, recipeTags,
   type ImageSource, type RecipeDoc, type TranslationDoc,
 } from "@rezept/shared";
 import { actions } from "../db/actions.js";
-import { categoryName, useApp } from "../db/store.js";
+import { useApp } from "../db/store.js";
 import { Chip, Empty, Header, Icon, IconButton, Img, RecipeCover, Sheet, Spinner, Stepper, confirmDialog, toast } from "../components/index.js";
 import { fmtDateTime, fmtMinutes, langName } from "../lib/format.js";
 import { takeImageOffer } from "../lib/imagePrompt.js";
@@ -12,6 +12,7 @@ import { imageUrl, prepareImage } from "../lib/images.js";
 import { recipeAsText } from "../lib/recipeText.js";
 import { href, navigate } from "../lib/router.js";
 import { ImageAddButtons, ImagePickerSheet } from "./ImagePicker.js";
+import { showTag } from "./RecipeList.js";
 import { TranslationEditor } from "./TranslationEditor.js";
 
 function useWakeLock(on: boolean): void {
@@ -189,7 +190,7 @@ export function RecipeView({ id }: { id: string }) {
       )}
 
       <div className="chips meta-chips">
-        {recipe.categoryIds.map((c) => <Chip key={c}>{categoryName(c) || "?"}</Chip>)}
+        {recipeTags(recipe, app.categories).map((t) => <Chip key={t} onClick={() => showTag(t)} testId={`recipe-tag-${t}`}>{t}</Chip>)}
       </div>
       <p className="meta-line muted">
         {totalTimes.filter(([, v]) => v).map(([l, v]) => (<span key={l}><Icon name="clock" size={15} /> {l}: {fmtMinutes(v)}</span>))}

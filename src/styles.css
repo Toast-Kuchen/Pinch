@@ -137,6 +137,9 @@ ul.banner { display: block; padding-left: 28px; list-style: disc; }
 .chip.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 .chip-main, .chip-x { background: none; border: 0; color: inherit; font: inherit; font-size: .92rem; padding: 7px 12px; cursor: pointer; min-height: 38px; display: inline-flex; align-items: center; }
 .chip-x { padding: 7px 8px 7px 0; }
+span.chip-main { cursor: default; }
+.chip-count { margin-left: 6px; font-size: .8rem; opacity: .65; }
+.tag-filter .chips { margin: 10px 0 4px; }
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
 .seg button { border: 0; background: var(--card); color: var(--text); font: inherit; font-size: .9rem; padding: 8px 12px; min-height: 40px; cursor: pointer; }
 .seg button.on { background: var(--accent); color: var(--accent-text); font-weight: 600; }

@@ -1,23 +1,13 @@
 import { useState } from "react";
 import { actions } from "../db/actions.js";
 import { useApp } from "../db/store.js";
-import { Empty, Header, Icon, IconButton, Sheet, confirmDialog, toast } from "../components/index.js";
+import { Empty, Header, IconButton, Sheet, confirmDialog, toast } from "../components/index.js";
 import { href } from "../lib/router.js";
 
 export function Categories() {
   const app = useApp();
-  const [name, setName] = useState("");
   const [edit, setEdit] = useState<{ id: string; name: string } | null>(null);
 
-  const add = async () => {
-    if (!name.trim()) return;
-    try {
-      await actions.addCategory(name);
-      setName("");
-    } catch (e) {
-      toast((e as Error).message, "error");
-    }
-  };
   const remove = async (id: string, n: string, count: number) => {
     const ok = await confirmDialog(count ? `Die Kategorie „${n}“ wird von ${count} ${count === 1 ? "Rezept" : "Rezepten"} entfernt. Die Rezepte selbst bleiben erhalten.` : `Kategorie „${n}“ löschen?`, { title: "Kategorie löschen?", confirmLabel: "Löschen", danger: true });
     if (ok) await actions.deleteCategory(id);
@@ -25,13 +15,12 @@ export function Categories() {
 
   return (
     <div className="page">
-      <Header title="Kategorien" back={href("einstellungen")} />
-      <form className="row add-row" onSubmit={(e) => { e.preventDefault(); void add(); }}>
-        <input className="grow" aria-label="Neue Kategorie" placeholder="Neue Kategorie, z. B. Suppen" value={name} onChange={(e) => setName(e.target.value)} />
-        <button className="btn primary" type="submit"><Icon name="plus" size={18} /> Anlegen</button>
-      </form>
+      <Header title="Alte Kategorien" back={href("einstellungen")} />
+      <p className="muted small" data-testid="old-categories-info">
+        Diese Kategorien stammen aus früheren Versionen. Sie bleiben erhalten und erscheinen als Schlagworte, solange sie hier stehen. Neue Kategorien lassen sich nicht mehr anlegen: Pinch vergibt Schlagworte jetzt selbst. Was du nicht mehr brauchst, kannst du hier löschen; die Rezepte bleiben dabei erhalten.
+      </p>
       {app.categories.length === 0 ? (
-        <Empty icon="tag" title="Noch keine Kategorien"><p className="muted">Kategorien helfen beim Filtern der Rezeptliste.</p></Empty>
+        <Empty icon="tag" title="Keine alten Kategorien mehr"><p className="muted">Schlagworte vergibt Pinch selbst, hier gibt es nichts zu pflegen.</p></Empty>
       ) : (
         <ul className="plain-list">
           {app.categories.map((c) => {

@@ -1,0 +1,146 @@
+import { describe, expect, it } from "vitest";
+import { MAX_TAGS, deriveTags, expandTags, recipeTags, tagCounts, type TagInput } from "./tags.js";
+import type { CategoryDoc } from "./model.js";
+
+const mk = (title: string, ings: (string | [string, string])[], steps: string[] = [], times: TagInput["times"] = {}, description = ""): TagInput => ({
+  title,
+  description,
+  ingredients: ings.map((i) => (typeof i === "string" ? { name: i } : { name: i[0], note: i[1] })),
+  steps: steps.map((text) => ({ text })),
+  times,
+});
+
+describe("Gerichtsart", () => {
+  it("erkennt das letzte Glied eines Kompositums im Titel", () => {
+    expect(deriveTags(mk("Dinkel-Körner Brot", ["Dinkelmehl", "Wasser", "Salz"]))).toContain("Brot");
+    expect(deriveTags(mk("Beispiel-Vollkornbrötchen", ["Mehl", "Wasser", "Salz"]))).toContain("Brötchen");
+    expect(deriveTags(mk("Kartoffelsuppe", ["Kartoffeln", "Zwiebel", "Wasser"]))).toContain("Suppe");
+    expect(deriveTags(mk("Käsekuchen", ["Quark", "Eier", "Zucker"]))[0]).toBe("Kuchen");
+    expect(deriveTags(mk("Spaghetti Bolognese", ["Spaghetti", "Tomaten", "Zwiebel"]))).toContain("Pasta");
+  });
+  it("nimmt den Kern vor „mit“ und nicht die Beilage", () => {
+    const t = deriveTags(mk("Pasta mit Pesto", ["Nudeln", "Basilikum", "Öl"]));
+    expect(t).toContain("Pasta");
+    expect(t).not.toContain("Soße");
+  });
+  it("Pfannkuchen ist Dessert und nicht auch Kuchen, Milchreis nicht Reisgericht, Reibekuchen Beilage", () => {
+    const pk = deriveTags(mk("Pfannkuchen", ["Mehl", "Milch", "Eier"]));
+    expect(pk).toContain("Dessert");
+    expect(pk).not.toContain("Kuchen");
+    expect(deriveTags(mk("Milchreis", ["Reis", "Milch", "Zucker"]))).toContain("Dessert");
+    expect(deriveTags(mk("Milchreis", ["Reis", "Milch", "Zucker"]))).not.toContain("Reisgericht");
+    expect(deriveTags(mk("Reibekuchen", ["Kartoffeln", "Ei", "Mehl"]))).toContain("Beilage");
+    expect(deriveTags(mk("Gemüsereis", ["Reis", "Möhren", "Erbsen"]))).toContain("Reisgericht");
+    expect(deriveTags(mk("Vanilleeis", ["Sahne", "Eigelb", "Zucker"]))).toContain("Dessert");
+  });
+  it("nimmt höchstens zwei Gerichtsarten", () => {
+    const t = deriveTags(mk("Linsen-Curry-Suppe-Salat", ["Linsen", "Curry", "Wasser"]));
+    expect(t.filter((x) => ["Curry", "Suppe", "Salat"].includes(x))).toHaveLength(2);
+  });
+  it("greift ohne Titeltreffer auf einen Begriff zurück, der mindestens dreimal in den Schritten vorkommt", () => {
+    const steps = ["Den Kuchen im Ofen backen.", "Den Kuchen abkühlen lassen.", "Den Kuchen in Stücke schneiden."];
+    expect(deriveTags(mk("Omas Geheimrezept", ["Mehl", "Zucker", "Butter"], steps))).toContain("Kuchen");
+    expect(deriveTags(mk("Omas Geheimrezept", ["Mehl", "Zucker", "Butter"], ["Den Kuchen backen.", "Den Kuchen kühlen."]))).not.toContain("Kuchen");
+  });
+});
+
+describe("Zubereitung", () => {
+  it("erkennt Sauerteig vor dem allgemeinen Backofen", () => {
+    const t = deriveTags(mk("Roggenbrot", ["Mehl", "Roggenanstellgut", "Salz"], ["Teig 12 Stunden gehen lassen.", "Im Ofen bei 230 °C backen."]));
+    expect(t).toContain("Sauerteig");
+  });
+  it("Hefeteig nur bei Hefe als Wort, nicht bei Hefeflocken", () => {
+    expect(deriveTags(mk("Pizzateig", ["Mehl", "Hefe", "Wasser"], ["Ofen vorheizen."]))).toContain("Hefeteig");
+    expect(deriveTags(mk("Cashew-Dip", ["Cashews", "Hefeflocken", "Zitrone"], ["Alles pürieren."]))).not.toContain("Hefeteig");
+  });
+  it("erkennt Grillen, Schmoren und Thermomix; Backofen nur als Auffangwert; höchstens zwei", () => {
+    expect(deriveTags(mk("Gemüsespieße", ["Paprika", "Zucchini", "Öl"], ["Auf dem Grill garen."]))).toContain("Grillen");
+    expect(deriveTags(mk("Gulaschtopf", ["Zwiebeln", "Paprika", "Öl"], ["Im Bräter schmoren lassen."]))).toContain("Schmoren");
+    expect(deriveTags(mk("Gemüsebrei", ["Möhren", "Kartoffeln", "Wasser"], ["Im Mixtopf pürieren."]))).toContain("Thermomix");
+    const t = deriveTags(mk("Schmorbraten", ["Zwiebeln", "Möhren", "Öl"], ["Im Bräter schmoren.", "Auf dem Grill nachgaren.", "Im Ofen backen."]));
+    expect(t.filter((x) => ["Grillen", "Schmoren", "Backofen"].includes(x))).toHaveLength(2);
+  });
+});
+
+describe("Aufwand", () => {
+  it("Schnell bis 30 Minuten, Über Nacht ab 8 Stunden Ruhezeit oder per Text", () => {
+    expect(deriveTags(mk("Tomatensalat", ["Tomaten", "Öl", "Salz"], ["Mischen."], { prepMinutes: 10 }))).toContain("Schnell");
+    expect(deriveTags(mk("Teig", ["Mehl", "Wasser", "Salz"], ["Kneten."], { prepMinutes: 20, restMinutes: 600 }))).toContain("Über Nacht");
+    expect(deriveTags(mk("Teig", ["Mehl", "Wasser", "Salz"], ["Den Teig über Nacht im Kühlschrank ruhen lassen."]))).toContain("Über Nacht");
+    expect(deriveTags(mk("Teig", ["Mehl", "Wasser", "Salz"], ["Kneten."], { totalMinutes: 928 }))).toContain("Über Nacht");
+  });
+  it("Aufwendig bei sehr vielen Schritten oder Zutaten, Einfach bei wenig von beidem", () => {
+    const many = Array.from({ length: 26 }, (_, i) => `Schritt ${i + 1}`);
+    expect(deriveTags(mk("Torte", ["Mehl", "Eier", "Zucker"], many, { totalMinutes: 120 }))).toContain("Aufwendig");
+    expect(deriveTags(mk("Rührei", ["Eier", "Butter", "Salz"], ["Braten.", "Servieren."]))).toContain("Einfach");
+  });
+  it("keine Aufwandsangabe ohne Anhaltspunkt", () => {
+    const t = deriveTags(mk("Eintopf", ["a", "b", "c", "d", "e", "f", "g", "h"], ["1", "2", "3", "4", "5", "6", "7", "8"]));
+    expect(t.some((x) => ["Schnell", "Einfach", "Aufwendig", "Über Nacht"].includes(x))).toBe(false);
+  });
+});
+
+describe("Ernährung", () => {
+  it("vegan, vegetarisch und keine Angabe bei Fleisch oder Fisch", () => {
+    expect(deriveTags(mk("Linsensuppe", ["Rote Linsen", "Möhren", "Zwiebel", "Olivenöl"]))).toContain("vegan");
+    expect(deriveTags(mk("Linsensuppe", ["Rote Linsen", "Möhren", "Sahne"]))).toContain("vegetarisch");
+    expect(deriveTags(mk("Linsensuppe", ["Rote Linsen", "Möhren", "Honig"]))).toContain("vegetarisch");
+    const meat = deriveTags(mk("Linsensuppe", ["Rote Linsen", "Möhren", "Speck"]));
+    expect(meat).not.toContain("vegan");
+    expect(meat).not.toContain("vegetarisch");
+    expect(deriveTags(mk("Nudelpfanne", ["Nudeln", "Lachsfilet", "Zwiebel"]))).not.toContain("vegetarisch");
+    expect(deriveTags(mk("Salat", ["Salat", "Garnelen", "Öl"]))).not.toContain("vegan");
+  });
+  it("pflanzliche Milch, Erdnussbutter, Wildreis und Zitronenrinde täuschen nicht", () => {
+    expect(deriveTags(mk("Kokos-Curry", ["Kokosmilch", "Linsen", "Reis", "Curry"]))).toContain("vegan");
+    expect(deriveTags(mk("Haferdrink-Porridge", ["Haferflocken", "Hafermilch", "Zimt"]))).toContain("vegan");
+    expect(deriveTags(mk("Erdnuss-Soße", ["Erdnussbutter", "Sojasauce", "Limette"]))).toContain("vegan");
+    expect(deriveTags(mk("Wildreis-Pfanne", ["Wildreis", "Möhren", "Zwiebel"]))).toContain("vegan");
+    expect(deriveTags(mk("Zitronenkuchen", ["Mehl", "Zucker", ["Zitrone", "Rinde abgerieben"]]))).not.toContain("Fleischgericht");
+    expect(deriveTags(mk("Salsa", ["Tomaten", "Zwiebel", "Fruchtfleisch von 1 Avocado"]))).toContain("vegan");
+  });
+  it("eine Anmerkung entschärft keine tierische Zutat", () => {
+    const t = deriveTags(mk("Kuchen", [["Butter", "für den Apfelkuchen"], "Mehl", "Zucker"]));
+    expect(t).not.toContain("vegan");
+    expect(t).toContain("vegetarisch");
+    expect(deriveTags(mk("Kuchen", ["vegane Butter", "Mehl", "Zucker"]))).toContain("vegan");
+    expect(deriveTags(mk("Kuchen", ["Eiersatz", "Mehl", "Zucker"]))).toContain("vegan");
+  });
+  it("Mayonnaise gilt als Ei, Brühe ohne nähere Angabe verhindert jede Aussage", () => {
+    expect(deriveTags(mk("Dip", ["Mayonnaise", "Kräuter", "Salz"]))).not.toContain("vegan");
+    expect(deriveTags(mk("Gemüse", ["Möhren", "Brühwürfel", "Salz"]))).not.toContain("vegan");
+    expect(deriveTags(mk("Gemüse", ["Möhren", "Gemüsebrühe", "Salz"]))).toContain("vegan");
+  });
+  it("trifft keine Aussage bei weniger als drei Zutaten", () => {
+    const t = deriveTags(mk("Kleinigkeit", ["Mehl", "Wasser"]));
+    expect(t).not.toContain("vegan");
+  });
+});
+
+describe("Zusammenbau", () => {
+  it("höchstens sechs, ohne Doppelte, ohne Datenbank", () => {
+    const t = deriveTags(mk("Sauerteig-Pizza und Salat", ["Mehl", "Roggenanstellgut", "Hefe", "Tomaten"], ["Auf dem Grill backen.", "Im Ofen nachbacken."], { restMinutes: 900 }));
+    expect(t.length).toBeLessThanOrEqual(MAX_TAGS);
+    expect(new Set(t).size).toBe(t.length);
+  });
+  it("leeres Rezept ergibt keine Schlagworte", () => {
+    expect(deriveTags(mk("", []))).toEqual([]);
+  });
+  it("alte Kategorien kommen zuerst und zählen als Schlagworte; gleichnamige entfallen", () => {
+    const cats = [
+      { _id: "category:1", name: "Wochenende" },
+      { _id: "category:2", name: "brot" },
+    ] as CategoryDoc[];
+    const r = { ...mk("Dinkelbrot", ["Dinkelmehl", "Wasser", "Salz"]), categoryIds: ["category:1", "category:2"] };
+    const t = recipeTags(r as never, cats);
+    expect(t.slice(0, 2)).toEqual(["Wochenende", "brot"]);
+    expect(t.filter((x) => x.toLowerCase() === "brot")).toHaveLength(1);
+    expect(recipeTags({ ...r, categoryIds: ["category:fehlt"] } as never, cats)).toContain("Brot");
+  });
+  it("vegan zählt auch als vegetarisch", () => {
+    expect(expandTags(["Suppe", "vegan"])).toEqual(["Suppe", "vegan", "vegetarisch"]);
+    const c = tagCounts([["Suppe", "vegan"], ["Kuchen", "vegetarisch"], ["Suppe"]]);
+    expect(c[0]).toEqual({ tag: "Suppe", count: 2 });
+    expect(c.find((x) => x.tag === "vegetarisch")?.count).toBe(2);
+  });
+});

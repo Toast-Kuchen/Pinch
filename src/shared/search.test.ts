@@ -75,6 +75,43 @@ describe("Suche", () => {
     expect(wordMatches("ei", "reis")).toBe(false);
     expect(wordMatches("ol", "schokolade")).toBe(false);
   });
+  it("Komposita: kurzer Begriff am Wortende (Joghurteis für „eis“), aber Reis und Hinweis sind kein Eis", () => {
+    expect(wordMatches("eis", "joghurteis")).toBe(true);
+    expect(wordMatches("eis", "vanilleeis")).toBe(true);
+    expect(wordMatches("eis", "speiseeis")).toBe(true);
+    expect(wordMatches("eis", "eiscreme")).toBe(true);
+    expect(wordMatches("eis", "reis")).toBe(false);
+    expect(wordMatches("eis", "milchreis")).toBe(false);
+    expect(wordMatches("eis", "basmatireis")).toBe(false);
+    expect(wordMatches("eis", "hinweis")).toBe(false);
+    expect(wordMatches("eis", "preis")).toBe(false);
+    expect(wordMatches("eis", "fleisch")).toBe(false);
+    expect(wordMatches("mus", "apfelmus")).toBe(true);
+    expect(wordMatches("tee", "eistee")).toBe(true);
+    expect(wordMatches("eis", "ei")).toBe(false);
+  });
+  it("Suche nach „eis“ findet das Joghurteis (Titel) vor Rezepten mit Eis als Zutat und nicht Reis oder „Hinweis“", () => {
+    const eisRecipes = [
+      mk("Cremiges Joghurteis", ["Joghurt", "Sahne", "Zucker"]),
+      mk("Hefeklöße mit Kirschsoße", ["Mehl", "Hefe", "Vanilleeis"], { description: "Dazu passt Vanilleeis." }),
+      mk("Pesto Rosso", ["Tomaten", "Öl"], { description: "Hinweis: Passt zu Reis und Speisen aller Art. Preis nicht gerechnet." }),
+      mk("Gebratener Reis", ["Reis", "Ei", "Möhren"], { description: "Ein Hinweis zum Reis." }),
+      mk("Eisbergsalat", ["Eisbergsalat", "Gurke"]),
+    ];
+    const idx = buildIndex(eisRecipes);
+    const found = searchRecipes(idx, { text: "eis" }).map((r) => r.recipe.title);
+    expect(found[0]).toBe("Cremiges Joghurteis"); // das letzte Glied bestimmt das Gericht: Joghurteis ist Eis
+    expect(found.indexOf("Eisbergsalat")).toBeLessThan(found.indexOf("Hefeklöße mit Kirschsoße")); // Titel vor Zutat
+    expect(found).toContain("Hefeklöße mit Kirschsoße");
+    expect(found).not.toContain("Pesto Rosso");
+    expect(found).not.toContain("Gebratener Reis");
+  });
+  it("Beschreibung: nur ganze Wörter und Wortanfänge, keine Zufallstreffer in Buchstabenfolgen", () => {
+    const idx = buildIndex([mk("Brot", ["Mehl"], { description: "Das Zeitlimit beträgt zwei Stunden. Einweichen nicht nötig." })]);
+    expect(searchRecipes(idx, { text: "eit" }).length).toBe(0);
+    expect(searchRecipes(idx, { text: "ein" }).length).toBe(1); // Wortanfang "einweichen"
+    expect(searchRecipes(idx, { text: "zeitlimit" }).length).toBe(1);
+  });
   it("leere Suche liefert alle Rezepte", () => {
     expect(titles({}).length).toBe(4);
   });

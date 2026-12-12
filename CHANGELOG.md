@@ -1,5 +1,15 @@
 # Änderungsprotokoll
 
+## 2.5.1 – 13.12.2026 – Suche findet Komposita („Eis“ in „Joghurteis“), „Eis“ als Gerichtsart
+
+Rückmeldung vom iPhone: Die Suche nach „eis“ zeigte Hefeklöße und Pesto Rosso statt des Joghurteis-Rezepts. Zwei Ursachen in `src/shared/search.ts`:
+
+- **Wortende wurde nicht gefunden:** Begriffe unter 4 Zeichen galten nur am Wortanfang. „Joghurteis“ endet aber auf „eis“. Jetzt zählt ein Begriff ab 3 Zeichen auch am **Ende eines Kompositums** (davor mindestens 3 Zeichen), denn im Deutschen bestimmt das letzte Glied, was etwas ist. „Reis“, „Milchreis“, „Basmatireis“, „Preis“ und „Hinweis“ sind ausdrücklich **kein** „Eis“ (kleine Sperrliste `NOT_COMPOUND_TAIL`).
+- **Zufallstreffer in der Beschreibung:** Beschreibung, Notizen und Quelle wurden als Rohtext nach der Buchstabenfolge durchsucht. „eis“ steckt in „Hinweis“, und die Rezeptkarte legt „HINWEIS“-Blöcke in die Beschreibung, daher Pesto Rosso. Jetzt wird dort wortweise gesucht (Wort, Wortanfang, Wortende, ab 4 Zeichen auch mitten im Wort), ohne Treffer in beliebigen Buchstabenfolgen.
+- **Reihenfolge nach Trefferstärke:** ganzes Wort vor Wortende („Joghurteis“) vor Wortanfang („Eisbergsalat“) vor Teilstück mitten im Wort; Titel vor Zutaten, Zutaten vor Schlagworten, diese vor dem Beschreibungstext. Für „eis“: zuerst Joghurteis, dann Rezepte, die Vanilleeis als Zutat haben.
+- **Neues Schlagwort „Eis“** (Gerichtsart): Joghurteis, Speiseeis, Sorbet, Eiscreme, Gelato, Granita, Semifreddo. „Eis“ zählt beim Filtern und Zählen auch als „Dessert“ (`TAG_IMPLIES`), wird dort aber nicht doppelt angezeigt. Reis, Milchreis, Eisbergsalat und Eistee sind kein Eis.
+- Teststand: Typprüfung, 269 Tests (5 neu: Komposita und Sperrliste, Ranking, Beschreibung nur wortweise, Eis-Regeln, Eis ⇒ Dessert), Build, Browsertest in Chrome mit der gebauten App und einer Datei nach dem Vorbild des Bildschirmfotos (Joghurteis zuerst, Hefeklöße mit Vanilleeis dahinter, Pesto mit „Hinweis“ und „Preis“ und gebratener Reis nicht mehr dabei, Schlagwort „Eis“ und Zählung bei „Dessert“, keine Konsolenfehler), dazu der Schlagwort-Test (33 Prüfungen) und der KI-Import-Test unverändert grün. **Nicht geprüft:** iPhone/Safari und deine echte Sammlung. Bekannte Grenze: Ein Begriff ab 4 Zeichen wird weiterhin mitten im Wort gefunden („reis“ in „Preiselbeersoße“), das steht dann ganz unten in der Trefferliste.
+
 ## 2.5.0 – 12.12.2026 – Schlagworte statt Kategorien: Pinch vergibt sie selbst
 
 Wunsch: Keine von Hand gepflegten Kategorien mehr, sondern Schlagworte aus dem Inhalt des Rezepts, nur die wichtigsten, damit sich später gezielt danach suchen lässt. Entscheidungen des Nutzers: Kategorien durch Schlagworte ersetzen; rein automatisch, nicht von Hand änderbar; Gerichtsart, Ernährung, Aufwand und Zubereitung (keine Hauptzutat).

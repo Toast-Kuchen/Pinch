@@ -36,8 +36,8 @@ export function Welcome() {
         <li>
           <Icon name="file" />
           <div>
-            <strong>Regelmäßig sichern</strong>
-            <p className="muted">Es gibt keinen Server. Unter <a href={href("einstellungen")}>Mehr</a> sicherst du alle Rezepte und Bilder als Datei und legst sie z. B. in iCloud Drive oder auf dem NAS ab.</p>
+            <strong>Sichern und Geräte abgleichen</strong>
+            <p className="muted">Es gibt keinen Server. Unter <a href={href("einstellungen")}>Mehr</a> sicherst du alle Rezepte und Bilder als Datei, z. B. in iCloud Drive oder auf dem NAS. Dieselbe Datei bringt Rezepte auf ein anderes Gerät: Beim Einlesen siehst du vorher, was neu ist und was sich ändert.</p>
           </div>
         </li>
       </ol>

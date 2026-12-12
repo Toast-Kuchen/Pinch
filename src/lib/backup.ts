@@ -1,34 +1,24 @@
-/** Sicherung als JSON-Datei: Backup und (vorerst einfacher) Weg, Rezepte auf ein anderes Gerät zu bringen. */
-import { APP_VERSION, SCHEMA_VERSION } from "@rezept/shared";
-import { getDeviceInfo, getLocal, refresh } from "../db/store.js";
+/** Sicherung als Datei: Datei erzeugen und herunterladen. Das Einlesen mit Vorschau steht in db/transfer.ts. */
+import { buildExportFile } from "../db/transfer.js";
+import { getDeviceInfo, getLocal } from "../db/store.js";
 
-export const EXPORT_FORMAT = "rezeptverwaltung-export";
-
-export interface ExportFile {
-  format: typeof EXPORT_FORMAT;
-  version: 1;
-  appVersion: string;
-  schemaVersion: number;
-  exportedAt: string;
-  device: string;
-  docs: Record<string, unknown>[];
+/** Dateiname, an dem man das Gerät erkennt: rezepte-iphone-2026-12-12.json */
+export function exportFileName(deviceName: string, now: Date = new Date()): string {
+  const slug = deviceName
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^A-Za-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .toLowerCase()
+    .slice(0, 24);
+  return `rezepte-${slug || "geraet"}-${now.toISOString().slice(0, 10)}.json`;
 }
 
-export async function buildExport(): Promise<{ blob: Blob; count: number }> {
-  const res = await getLocal().allDocs({ include_docs: true, attachments: true });
-  const docs: Record<string, unknown>[] = [];
-  for (const row of res.rows) {
-    const d = row.doc as Record<string, unknown> | undefined;
-    if (!d || row.id.startsWith("_design/")) continue;
-    const { _rev, ...rest } = d;
-    void _rev;
-    docs.push(rest);
-  }
-  const file: ExportFile = {
-    format: EXPORT_FORMAT, version: 1, appVersion: APP_VERSION, schemaVersion: SCHEMA_VERSION,
-    exportedAt: new Date().toISOString(), device: getDeviceInfo().name, docs,
-  };
-  return { blob: new Blob([JSON.stringify(file)], { type: "application/json" }), count: docs.length };
+export async function buildExport(): Promise<{ blob: Blob; count: number; name: string }> {
+  const dev = getDeviceInfo();
+  const file = await buildExportFile(getLocal(), dev);
+  const count = file.docs.filter((d) => !d["_deleted"]).length;
+  return { blob: new Blob([JSON.stringify(file)], { type: "application/json" }), count, name: exportFileName(dev.name) };
 }
 
 export function download(blob: Blob, filename: string): void {
@@ -40,40 +30,4 @@ export function download(blob: Blob, filename: string): void {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
-
-/** Übernimmt nur Einträge, die lokal noch fehlen (überschreibt nie etwas). */
-export async function importExport(text: string): Promise<{ added: number; skipped: number }> {
-  let data: ExportFile;
-  try {
-    data = JSON.parse(text) as ExportFile;
-  } catch {
-    throw new Error("Die Datei ist kein gültiges JSON.");
-  }
-  if (data?.format !== EXPORT_FORMAT || !Array.isArray(data.docs)) throw new Error("Das ist keine Exportdatei dieser App.");
-  if (data.schemaVersion > SCHEMA_VERSION) throw new Error("Die Datei stammt von einer neueren App-Version. Bitte zuerst die App aktualisieren.");
-  const db = getLocal();
-  let added = 0;
-  let skipped = 0;
-  for (const d of data.docs) {
-    const id = String(d["_id"] ?? "");
-    if (!id || id.startsWith("_")) continue;
-    try {
-      await db.get(id);
-      skipped++;
-      continue;
-    } catch {
-      /* fehlt lokal */
-    }
-    const { _rev, _conflicts, ...rest } = d as Record<string, unknown>;
-    void _rev; void _conflicts;
-    try {
-      await db.put(rest as never);
-      added++;
-    } catch {
-      skipped++;
-    }
-  }
-  await refresh();
-  return { added, skipped };
 }

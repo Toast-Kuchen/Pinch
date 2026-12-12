@@ -4,7 +4,7 @@ Private Rezeptsammlung als Progressive Web App (PWA): React und TypeScript, die 
 
 **Live:** https://toast-kuchen.github.io/Pinch/ (GitHub Pages, gebaut aus `main`)
 
-> **Stand (Version 2.1.0):** Pinch läuft komplett ohne Server. Alle Daten liegen auf dem Gerät, Anmeldung, Sync, Server-Import und automatische Übersetzung sind entfernt. Sichern und Rezepte auf ein anderes Gerät bringen geht über eine Datei; der echte Abgleich zweier Telefone (Änderungen vergleichen) kommt als Nächstes (siehe „Fahrplan“).
+> **Stand (Version 2.2.0):** Pinch läuft komplett ohne Server. Alle Daten liegen auf dem Gerät. Sicherung und Abgleich zwischen Telefonen laufen über eine Datei: Beim Einlesen zeigt die App vorab, was neu ist, was sich ändert und was sich widerspricht. Als Nächstes kommen Foto- und PDF-Import (siehe „Fahrplan“).
 
 ## Funktionen
 
@@ -15,7 +15,7 @@ Private Rezeptsammlung als Progressive Web App (PWA): React und TypeScript, die 
 - Einkaufsliste (zusammenführen, abhaken)
 - Rezept aus eingefügtem Text übernehmen, auch von Webseiten per Copy and paste (mit Vorschau und Duplikatwarnung)
 - Mehrsprachig: Original bleibt, Übersetzung (von Hand) verknüpft und umschaltbar
-- Sicherung als Datei und Einlesen (ergänzt nur fehlende Einträge)
+- Sicherung und Abgleich per Datei: Export mit Änderungsverlauf und Löschvermerken; beim Einlesen eine Vorschau (neu, aktualisieren, beide geändert = Konflikt zum Entscheiden, in der Datei gelöscht = nachfragen). Kategorien mit gleichem Namen werden zusammengeführt. Die Einkaufsliste wird nicht abgeglichen.
 - Installierbar auf dem Home-Bildschirm, mit Update-Hinweis
 
 ## Entwicklung
@@ -41,21 +41,21 @@ Die App läuft in einem Unterordner (`/Pinch/`). Wer die App lokal öffnet, muss
 
 | Pfad | Inhalt |
 |---|---|
-| `src/` | App: `pages/`, `components/`, `db/` (PouchDB, Operationen, Konflikte), `lib/` (u. a. Bilder, Bildvorschläge, Start-Diagnose), `main.tsx`, `styles.css` |
-| `src/shared/` | reine Funktionen ohne Seiteneffekte (Datenmodell, Mengen und Einheiten, Skalierung, Suche, Einkaufsliste, Duplikate, Text-Parser, schema.org, Konfliktvergleich) mit eigenen Tests; Import als `@rezept/shared` |
+| `src/` | App: `pages/`, `components/`, `db/` (PouchDB, Operationen, Konflikte, Abgleich per Datei in `transfer.ts`), `lib/` (u. a. Bilder, Bildvorschläge, Start-Diagnose), `main.tsx`, `styles.css` |
+| `src/shared/` | reine Funktionen ohne Seiteneffekte (Datenmodell, Mengen und Einheiten, Skalierung, Suche, Einkaufsliste, Duplikate, Text-Parser, schema.org, Konfliktvergleich, Versionsvergleich für den Abgleich) mit eigenen Tests; Import als `@rezept/shared` |
 | `public/` | Symbole und Favicon |
 | `test/` | Datentests der Datenbankschicht (laufen gegen PouchDB im Arbeitsspeicher, ohne Browser und Server) |
 | `CLAUDE.md` | Arbeitsregeln für Claude Code |
 
 ## Teststand
 
-Geprüft in einer Linux-Umgebung: Typprüfung, 124 Tests (88 Bibliothek, 11 Daten, 8 Abgleich und Konflikte zwischen zwei Datenbanken, 6 Start, 11 Bilder), Produktions-Build und Browsertests in Chrome unter `/Pinch/` (Rezept mit Bild speichern, Import aus Text mit Duplikatwarnung, Sicherung herunterladen, alle Daten löschen, Sicherung einlesen, Bild wieder da, Service Worker, Neuladen ohne Netz, keine Anfragen an `/api` oder `/db`; Bildvorschläge mit nachgebildetem Wikimedia, Standardbild, offline). Auf dem iPhone lief Version 1.0.0 als installierte App; im Safari-Tab hing der Start zunächst (dafür gibt es seit 2.0.1 eine Diagnose). **Nicht geprüft:** die echte Wikimedia-Schnittstelle, Bilder speichern auf iOS, größere Sammlungen.
+Geprüft in einer Linux-Umgebung: Typprüfung, 158 Tests (105 Bibliothek, 11 Daten, 8 Konflikte zwischen zwei Datenbanken, 17 Abgleich per Datei, 6 Start, 11 Bilder), Produktions-Build und Browsertests in Chrome unter `/Pinch/` (Rezept mit Bild speichern, Import aus Text mit Duplikatwarnung, Sicherung herunterladen, alle Daten löschen, Sicherung einlesen, Bild wieder da, Service Worker, Neuladen ohne Netz, keine Anfragen an `/api` oder `/db`; Bildvorschläge mit nachgebildetem Wikimedia, Standardbild, offline; Abgleich per Datei mit zwei getrennten Geräten: neu, aktualisieren, Konflikt entscheiden und zurückspielen, Löschung nur nach Haken, alte Sicherung, kaputte Datei). Auf dem iPhone lief Version 1.0.0 als installierte App; im Safari-Tab hing der Start zunächst (dafür gibt es seit 2.0.1 eine Diagnose). **Nicht geprüft:** die echte Wikimedia-Schnittstelle, Bilder speichern und einlesen auf iOS, größere Sammlungen (Dauer und Speicher beim Erzeugen und Einlesen großer Dateien).
 
 ## Fahrplan
 
 Pinch läuft künftig ganz ohne Server. Backup und Abgleich zwischen Telefonen laufen über eine Datei:
 
 1. ~~Server-Teile entfernen~~ (erledigt in 2.0.0).
-2. Export und Import mit Änderungshistorie: neue Rezepte ergänzen, geänderte mit Differenzen zeigen, Löschungen nachfragen. Die Einkaufsliste bleibt pro Telefon.
+2. ~~Export und Import mit Änderungshistorie~~ (erledigt in 2.2.0).
 3. Foto- und PDF-Import direkt im Gerät (Texterkennung lokal).
 4. Webseitenimport: heute per eingefügtem Text, den Parser mit echten Beispielen schärfen, danach weitere Wege.

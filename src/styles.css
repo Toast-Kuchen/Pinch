@@ -284,3 +284,6 @@ div.recipe-ph { display: flex; align-items: center; justify-content: center; ove
   .stepper { border: 0; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* Datei einlesen (Abgleich) */
+.sync-h { font-size: 1.05rem; margin: 0; }

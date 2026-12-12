@@ -1,5 +1,18 @@
 # Änderungsprotokoll
 
+## 2.2.0 – 12.12.2026 – Abgleich per Datei
+
+Zwei Telefone lassen sich jetzt über eine Datei abgleichen, ohne dass etwas still überschrieben wird.
+
+- **Neue Sicherungsdatei** (Format-Version 2): pro Dokument alle aktuellen Versionen mit Änderungsverlauf (Revisionskette), Löschvermerke und Bilder. Der Dateiname nennt das Gerät (`rezepte-iphone-2026-12-12.json`). Dateien der Version 1 lassen sich weiter einlesen (es werden nur fehlende Rezepte ergänzt).
+- **Datei einlesen** (Mehr → „Datei einlesen“, Seite `#/abgleich`): Zuerst eine Vorschau, geschrieben wird erst nach „Übernehmen“. Gruppen: *Neu* (ergänzen), *Geändert* (die Datei setzt die lokale Fassung fort), *Auf beiden Geräten unterschiedlich geändert* (beide Fassungen bleiben, die Unterschiede werden benannt, Entscheidung danach in der Konfliktansicht), *In der Datei gelöscht* (nur mit Haken, Vorauswahl aus), *Hier gelöscht, dort weiter bearbeitet* (Wiederherstellen), *Neue Übersetzungen*. Rezepte, die hier gleich oder neuer sind, bleiben unberührt; in der Datei gelöschte, hier aber später geänderte Rezepte bleiben erhalten.
+- Eine Konfliktlösung von einem Gerät kommt auf dem anderen als Fortsetzung an (kein neuer Konflikt). Gleicher Inhalt mit anderem Verlauf wird ohne Rückfrage zusammengeführt.
+- **Kategorien** mit gleichem Namen werden zusammengeführt; die kleinere ID gilt auf beiden Geräten, damit sich die Geräte einigen.
+- **Einkaufsliste:** wird nicht abgeglichen. Auf Wunsch (Haken, Vorauswahl aus) werden fehlende Einträge der Datei ergänzt, z. B. nach einer Wiederherstellung.
+- Neu: `src/shared/syncplan.ts` (Vergleich der Änderungsverläufe, reine Funktion), `src/db/transfer.ts` (Export, Vorschau, Übernahme), `src/pages/FileSync.tsx`, `test/transfer.test.ts` (17 Tests mit zwei Datenbanken: neu, Fortsetzung, hier neuer, Konflikt samt Rückweg, gleicher Inhalt, Löschen mit Bild und Übersetzung, Wiederherstellen, Übersetzung, Kategorien, Einkaufsliste, alte Datei, drei Geräte), `src/shared/syncplan.test.ts` (17 Tests). Entfernt: die alte Einlesefunktion `importExport` in `src/lib/backup.ts`.
+- Datenmodell unverändert (`SCHEMA_VERSION` bleibt 1). Grenzen: Entfernte Übersetzungen und Bilder werden nicht abgeglichen (nichts wird ohne Nachfrage gelöscht). Die Vorschau erkennt gleiche Rezepte nur über ihre ID; dasselbe Rezept, das auf zwei Geräten getrennt angelegt wurde, erscheint doppelt.
+- Teststand: Typprüfung, 158 Tests, Build, Browsertest in Chrome mit zwei getrennten Geräten (neu, aktualisieren, Konflikt entscheiden und zurückspielen, Löschung nur nach Haken, alte Datei, kaputte Datei, fremde Datei, keine Fremdanfragen). **Nicht geprüft:** iPhone/Safari (Dateiauswahl, Bilder einlesen auf iOS), größere Sammlungen.
+
 ## 2.1.0 – 12.12.2026 – Ein Bild zu jedem Rezept, Menüs aufgeräumt
 
 - **Standardbild:** Jedes Rezept zeigt ein Bild. Hat es noch kein Foto, erscheint ein farbiges Standardbild mit dem Anfangsbuchstaben (Farbe stabil aus dem Rezeptnamen), in der Liste und auf der Rezeptseite.

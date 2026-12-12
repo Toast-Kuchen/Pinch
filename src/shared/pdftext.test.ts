@@ -42,7 +42,12 @@ describe("Erkannten Text aufräumen", () => {
     expect(cleanScanText("Schritt 1-\n2 Eier")).toBe("Schritt 1-\n2 Eier");
   });
 
-  it("entfernt weiche Trennstriche und macht aus Seitenumbrüchen eine Leerzeile", () => {
+  it("entfernt Symbolzeichen aus Icon-Schriften und unsichtbare Zeichen", () => {
+    // U+E001/U+F0C9 liegen im Private-Use-Bereich (Icon-Schriften von Webseiten), U+200B ist ein unsichtbares Leerzeichen
+    expect(cleanScanText("Der Foodblog für\n\ue001\ue002\neinfache Rezepte, \uf0c9\n\ud83c\udf5d Nudeln\u200b mit Soße \ufffd")).toBe("Der Foodblog für\n\neinfache Rezepte,\n\ud83c\udf5d Nudeln mit Soße");
+  });
+
+  it("macht aus Seitenumbrüchen eine Leerzeile und entfernt weiche Trennstriche", () => {
     expect(cleanScanText("Scho\u00adkolade\fSeite 2")).toBe("Schokolade\n\nSeite 2");
   });
 });

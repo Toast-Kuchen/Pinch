@@ -217,21 +217,28 @@ async function run(w: TessWorker, c: HTMLCanvasElement): Promise<{ text: string;
   return { text: r.text || "", conf: r.confidence || 0, good };
 }
 
-/**
- * Bild lesen: Ausrichtung prüfen (quer/auf dem Kopf), aufbereiten, Text erkennen. Der Worker wird immer wieder beendet (spart Speicher auf dem iPhone).
- * Bei Abbruch durch den Nutzer wird ein AbortError geworfen (`isAbort`).
- */
-export async function readImage(src: Source, { k = 0, crop = null, onProgress, signal }: ReadOptions = {}): Promise<ReadResult> {
-  const check = (): void => {
-    if (signal?.aborted) throw abortError();
-  };
+/** Leser für mehrere Bilder nacheinander: Der Tesseract-Worker wird beim ersten Lesen gestartet und wiederverwendet (spart bei PDFs mit vielen Seiten die Startzeit). */
+export interface Reader {
+  /** Ein Bild lesen (Ausrichtung prüfen, aufbereiten, Text erkennen). Bei Abbruch durch den Nutzer wird ein AbortError geworfen (`isAbort`). */
+  read(src: Source, opts?: ReadOptions): Promise<ReadResult>;
+  /** Worker beenden (gibt den Speicher frei). Ein späteres `read` startet wieder einen neuen Worker. */
+  close(): Promise<void>;
+}
+
+export function createReader(): Reader {
   let w: TessWorker | undefined;
-  try {
+  let log: ((fraction: number) => void) | undefined;
+
+  const read = async (src: Source, { k = 0, crop = null, onProgress, signal }: ReadOptions = {}): Promise<ReadResult> => {
+    const check = (): void => {
+      if (signal?.aborted) throw abortError();
+    };
     onProgress?.("Bild wird aufbereitet …", 0);
     const a = analyze(src, k, crop);
     check();
     let kk = k;
-    w = await start((f) => onProgress?.("Text wird erkannt …", f));
+    log = (f) => onProgress?.("Text wird erkannt …", f);
+    w ??= await start((f) => log?.(f));
     check();
     // quer liegende Seite: beide Drehrichtungen kurz anlesen (kleine Fassung) und die bessere nehmen
     if (a.ratio < 0.8) {
@@ -261,11 +268,42 @@ export async function readImage(src: Source, { k = 0, crop = null, onProgress, s
       }
     }
     return { text: r.text, conf: r.conf, k: ((kk % 4) + 4) % 4, skew, sharp: a.sharp };
-  } finally {
+  };
+
+  const close = async (): Promise<void> => {
+    const old = w;
+    w = undefined;
+    log = undefined;
     try {
-      await w?.terminate();
+      await old?.terminate();
     } catch {
       /* Worker war schon beendet */
     }
+  };
+
+  return {
+    // Nach einem Fehler oder Abbruch ist der Worker möglicherweise mitten in einem Lauf: neu starten statt weiterverwenden
+    read: async (src, opts) => {
+      try {
+        return await read(src, opts);
+      } catch (e) {
+        await close();
+        throw e;
+      }
+    },
+    close,
+  };
+}
+
+/**
+ * Ein einzelnes Bild lesen: Ausrichtung prüfen, aufbereiten, Text erkennen. Der Worker wird danach beendet (spart Speicher auf dem iPhone).
+ * Bei Abbruch durch den Nutzer wird ein AbortError geworfen (`isAbort`).
+ */
+export async function readImage(src: Source, opts: ReadOptions = {}): Promise<ReadResult> {
+  const reader = createReader();
+  try {
+    return await reader.read(src, opts);
+  } finally {
+    await reader.close();
   }
 }

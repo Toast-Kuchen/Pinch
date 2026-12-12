@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { searchRecipes, type RecipeDoc } from "@rezept/shared";
 import { actions } from "../db/actions.js";
 import { useApp } from "../db/store.js";
-import { Chip, Empty, Header, Icon, IconButton, Img, toast } from "../components/index.js";
+import { Chip, Empty, Header, Icon, IconButton, RecipeCover, toast } from "../components/index.js";
 import { fmtMinutes, totalMinutes } from "../lib/format.js";
 import { href, navigate } from "../lib/router.js";
 
@@ -155,7 +155,7 @@ export function RecipeList() {
                 return (
                   <li key={rec._id} className="recipe-card">
                     <a className="recipe-link" href={href("rezept", rec._id)} onClick={(e) => { e.preventDefault(); navigate(`/rezept/${encodeURIComponent(rec._id)}`); }}>
-                      <Img id={cover} rev={cover ? app.images.get(cover)?._rev : undefined} className="thumb" />
+                      <RecipeCover title={rec.title} id={cover} rev={cover ? app.images.get(cover)?._rev : undefined} className="thumb" />
                       <div className="recipe-meta">
                         <strong className="recipe-title">{rec.title}</strong>
                         <span className="muted small">

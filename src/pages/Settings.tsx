@@ -53,7 +53,7 @@ export function Settings() {
 
   return (
     <div className="page">
-      <Header title="Einstellungen" sub={`Version ${APP_VERSION}`} />
+      <Header title="Mehr" sub={`Version ${APP_VERSION}`} />
 
       <Section title="Sicherung" icon="download">
         <p className="muted small">Deine Rezepte und Bilder liegen nur auf diesem Gerät. Sichere sie deshalb regelmäßig als Datei, z. B. in iCloud Drive, auf dem NAS oder per AirDrop auf einem anderen Gerät.</p>
@@ -66,9 +66,11 @@ export function Settings() {
         <p className="muted small">Das Einlesen ergänzt nur Einträge, die hier noch fehlen, und überschreibt nichts. Geänderte Rezepte werden damit noch nicht abgeglichen.</p>
       </Section>
 
-      <Section title="Konflikte" icon="warn">
-        {app.conflicts.length === 0 ? <p className="muted">Keine Konflikte.</p> : <p><a href={href("konflikte")} data-testid="conflicts-link">{app.conflicts.length} Konflikt(e) prüfen →</a></p>}
-      </Section>
+      {app.conflicts.length > 0 && (
+        <Section title="Konflikte" icon="warn">
+          <p><a href={href("konflikte")} data-testid="conflicts-link">{app.conflicts.length === 1 ? "1 Konflikt prüfen →" : `${app.conflicts.length} Konflikte prüfen →`}</a></p>
+        </Section>
+      )}
 
       <Section title="Dieses Gerät" icon="users">
         <div className="field">
@@ -77,7 +79,7 @@ export function Settings() {
             <input id="dev-name" className="grow" value={name} onChange={(e) => setName(e.target.value)} />
             <button className="btn" disabled={!name.trim() || name === app.device.name} onClick={() => void renameDevice(name).then(() => toast("Gerätename gespeichert.", "ok"))}>Speichern</button>
           </div>
-          <small className="muted">Er erscheint bei Konflikten („geändert auf …“). Geräte-ID: <code>{app.device.id}</code></small>
+          <small className="muted">Der Name hilft, später die Änderungen mehrerer Geräte auseinanderzuhalten. Geräte-ID: <code>{app.device.id}</code></small>
         </div>
         <dl className="kv">
           <dt>Rezepte</dt><dd>{app.recipes.length}</dd>
@@ -94,7 +96,7 @@ export function Settings() {
         )}
       </Section>
 
-      <Section title="Kategorien und Hilfe" icon="tag">
+      <Section title="Kategorien und Einführung" icon="tag">
         <ul className="plain-list">
           <li><a className="list-row" href={href("kategorien")}><span className="grow">Kategorien verwalten</span><Icon name="right" /></a></li>
           <li><a className="list-row" href={href("willkommen")}><span className="grow">Einführung nochmal ansehen</span><Icon name="right" /></a></li>
@@ -102,7 +104,7 @@ export function Settings() {
       </Section>
 
       <Section title="Fehlerbehebung" icon="info">
-        <p className="muted small">App-Version {APP_VERSION}, Datenschema {SCHEMA_VERSION}. {app.updateReady ? "Eine neue Version steht bereit." : ""}</p>
+        <p className="muted small">Datenschema {SCHEMA_VERSION}. {app.updateReady ? "Eine neue Version steht bereit." : "Die App ist auf dem neuesten Stand."}</p>
         <p className="muted small">Wenn die Daten auf diesem Gerät beschädigt wirken, kannst du alles löschen und danach eine Sicherungsdatei einlesen. Erstelle die Sicherung unbedingt vorher.</p>
         <button className="btn danger-outline" onClick={() => void doDeleteAll()}>Alle Daten auf diesem Gerät löschen …</button>
       </Section>

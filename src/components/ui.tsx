@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { Icon, type IconName } from "./Icon.js";
-import { useImageUrl } from "../lib/images.js";
+import { imageUrl, useImageUrl } from "../lib/images.js";
+import { placeholderHue, placeholderLetter } from "../lib/placeholder.js";
 
 // ---------------- Toasts ----------------
 
@@ -158,6 +159,29 @@ export function Img({ id, which = "thumb", rev, alt = "", className }: { id: str
   const url = useImageUrl(id, which, rev);
   if (!id || !url) return <div className={`img-ph ${className ?? ""}`} aria-hidden="true"><Icon name="image" size={28} /></div>;
   return <img className={className} src={url} alt={alt} loading="lazy" decoding="async" />;
+}
+
+/**
+ * Bild eines Rezepts. Hat das Rezept noch kein Foto, erscheint ein Standardbild (Farbe und Anfangsbuchstabe
+ * aus dem Rezeptnamen), damit jedes Rezept ein Bild zeigt.
+ */
+export function RecipeCover({ title, id, which = "thumb", rev, className }: { title: string; id: string | null | undefined; which?: "file" | "thumb"; rev?: string; className?: string }) {
+  const [url, setUrl] = useState<string | null | undefined>(undefined); // undefined = lädt noch
+  useEffect(() => {
+    let alive = true;
+    setUrl(undefined);
+    if (id) void imageUrl(id, which, rev).then((u) => alive && setUrl(u)).catch(() => alive && setUrl(null));
+    return () => {
+      alive = false;
+    };
+  }, [id, which, rev]);
+  if (id && url) return <img className={className} src={url} alt="" loading="lazy" decoding="async" />;
+  if (id && url === undefined) return <div className={`img-ph ${className ?? ""}`} aria-hidden="true" />;
+  return (
+    <div className={`recipe-ph ${className ?? ""}`} style={{ "--ph-h": placeholderHue(title) } as CSSProperties} aria-hidden="true" data-testid="recipe-placeholder">
+      <span>{placeholderLetter(title)}</span>
+    </div>
+  );
 }
 
 export function Chip({ children, active, onClick, onRemove, testId }: { children: ReactNode; active?: boolean; onClick?: () => void; onRemove?: () => void; testId?: string }) {

@@ -4,11 +4,12 @@ Private Rezeptsammlung als Progressive Web App (PWA): React und TypeScript, die 
 
 **Live:** https://toast-kuchen.github.io/Pinch/ (GitHub Pages, gebaut aus `main`)
 
-> **Stand (Version 2.0.1):** Pinch läuft komplett ohne Server. Alle Daten liegen auf dem Gerät, Anmeldung, Sync, Server-Import, Bildsuche und automatische Übersetzung sind entfernt. Sichern und Rezepte auf ein anderes Gerät bringen geht über eine Datei; der echte Abgleich zweier Telefone (Änderungen vergleichen) kommt als Nächstes (siehe „Fahrplan“).
+> **Stand (Version 2.1.0):** Pinch läuft komplett ohne Server. Alle Daten liegen auf dem Gerät, Anmeldung, Sync, Server-Import und automatische Übersetzung sind entfernt. Sichern und Rezepte auf ein anderes Gerät bringen geht über eine Datei; der echte Abgleich zweier Telefone (Änderungen vergleichen) kommt als Nächstes (siehe „Fahrplan“).
 
 ## Funktionen
 
-- Rezepte anlegen, bearbeiten, löschen; Kategorien, Favoriten, Bilder (Kamera oder Fotos)
+- Rezepte anlegen, bearbeiten, löschen; Kategorien, Favoriten
+- Ein Bild zu jedem Rezept: Foto aufnehmen, aus den Fotos wählen oder „Bild vorschlagen“ (frei lizenzierte Fotos von Wikimedia Commons zur Auswahl, mit Urheber und Lizenz); ohne Foto erscheint ein farbiges Standardbild
 - Suche nach Name, Zutat (auch mehrere), Kategorie, Favoriten
 - Portionsumrechnung (das gespeicherte Original bleibt unverändert)
 - Einkaufsliste (zusammenführen, abhaken)
@@ -40,7 +41,7 @@ Die App läuft in einem Unterordner (`/Pinch/`). Wer die App lokal öffnet, muss
 
 | Pfad | Inhalt |
 |---|---|
-| `src/` | App: `pages/`, `components/`, `db/` (PouchDB, Operationen, Konflikte), `lib/`, `main.tsx`, `styles.css` |
+| `src/` | App: `pages/`, `components/`, `db/` (PouchDB, Operationen, Konflikte), `lib/` (u. a. Bilder, Bildvorschläge, Start-Diagnose), `main.tsx`, `styles.css` |
 | `src/shared/` | reine Funktionen ohne Seiteneffekte (Datenmodell, Mengen und Einheiten, Skalierung, Suche, Einkaufsliste, Duplikate, Text-Parser, schema.org, Konfliktvergleich) mit eigenen Tests; Import als `@rezept/shared` |
 | `public/` | Symbole und Favicon |
 | `test/` | Datentests der Datenbankschicht (laufen gegen PouchDB im Arbeitsspeicher, ohne Browser und Server) |
@@ -48,7 +49,7 @@ Die App läuft in einem Unterordner (`/Pinch/`). Wer die App lokal öffnet, muss
 
 ## Teststand
 
-Geprüft in einer Linux-Umgebung: Typprüfung, 107 Tests (88 Bibliothek, 11 Daten, 8 Abgleich und Konflikte zwischen zwei Datenbanken), Produktions-Build und ein Browsertest in Chrome unter `/Pinch/` (Rezept mit Bild speichern, Import aus Text mit Duplikatwarnung, Sicherung herunterladen, alle Daten löschen, Sicherung einlesen, Bild wieder da, Service Worker, Neuladen ohne Netz, keine Anfragen an `/api` oder `/db`). **Nicht geprüft:** iPhone und Safari, Installation auf dem Home-Bildschirm, Bilder speichern auf iOS, größere Sammlungen.
+Geprüft in einer Linux-Umgebung: Typprüfung, 124 Tests (88 Bibliothek, 11 Daten, 8 Abgleich und Konflikte zwischen zwei Datenbanken, 6 Start, 11 Bilder), Produktions-Build und Browsertests in Chrome unter `/Pinch/` (Rezept mit Bild speichern, Import aus Text mit Duplikatwarnung, Sicherung herunterladen, alle Daten löschen, Sicherung einlesen, Bild wieder da, Service Worker, Neuladen ohne Netz, keine Anfragen an `/api` oder `/db`; Bildvorschläge mit nachgebildetem Wikimedia, Standardbild, offline). Auf dem iPhone lief Version 1.0.0 als installierte App; im Safari-Tab hing der Start zunächst (dafür gibt es seit 2.0.1 eine Diagnose). **Nicht geprüft:** die echte Wikimedia-Schnittstelle, Bilder speichern auf iOS, größere Sammlungen.
 
 ## Fahrplan
 

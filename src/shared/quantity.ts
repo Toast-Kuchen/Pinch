@@ -14,7 +14,8 @@ const VULGAR_CLASS = "½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞";
 const NUM_SRC =
   `(?:\\d+\\s+\\d+\\/\\d+|\\d+\\/\\d+|\\d+\\s*[${VULGAR_CLASS}]|\\d+[.,]\\d+|\\d+|[${VULGAR_CLASS}])`;
 const RANGE_SEP = "(?:\\s*(?:-|–|—|bis|to|or|oder)\\s*)";
-const QTY_RE = new RegExp(`^(${NUM_SRC})(?:${RANGE_SEP}(${NUM_SRC}))?(?![\\p{L}\\d])`, "u");
+// Nach der Zahl darf weder ein Buchstabe noch eine weitere Ziffer folgen, auch nicht hinter Komma oder Punkt: sonst fiele "9,8g" auf "9" zurück
+const QTY_RE = new RegExp(`^(${NUM_SRC})(?:${RANGE_SEP}(${NUM_SRC}))?(?![\\p{L}\\d]|[.,]\\d)`, "u");
 const QTY_GLUED_RE = new RegExp(`^(${NUM_SRC})(?:${RANGE_SEP}(${NUM_SRC}))?(?=[\\p{L}])`, "u");
 
 /** Wandelt "1 1/2", "1½", "1,5", "½" in eine Zahl. */
@@ -116,6 +117,14 @@ export function parseIngredientLine(rawLine: string): ParsedIngredient {
     s = s.replace(/^(of|von|vom|aus|an)\s+/i, "").trim();
   }
 
+  // Zutatentabellen von Backblogs: "Wasser 50°C 17%" (Temperatur der Zutat, Bäckerprozent): Temperatur wird Hinweis, Prozent entfällt
+  const temp = /^(.*?)\s+(\d{1,3})\s*°\s*C\b(?:\s+\d+(?:[.,]\d+)?\s*%?)?\s*$/i.exec(s);
+  let tempNote = "";
+  if (temp && temp[1]) {
+    s = temp[1].trim();
+    tempNote = `${temp[2]} °C`;
+  }
+
   // "Olivenöl - von guter, mild-fruchtiger Qualität": Text hinter einem Gedankenstrich mit Leerzeichen ist ein Hinweis
   if (amount !== null || unit) {
     const dash = /\s[-–—]\s/.exec(s);
@@ -140,6 +149,7 @@ export function parseIngredientLine(rawLine: string): ParsedIngredient {
     note = [note, trailing[2]].filter(Boolean).join(", ");
   }
   if (!name) name = raw.replace(BULLET_RE, "").trim();
+  if (tempNote) note = [note, tempNote].filter(Boolean).join(", ");
 
   const out: ParsedIngredient = { raw, amount, unit, name };
   if (amountMax !== null) out.amountMax = amountMax;

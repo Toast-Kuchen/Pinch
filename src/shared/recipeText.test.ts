@@ -287,3 +287,107 @@ describe("parseRecipeText – Zeichensalat aus Bildseiten", () => {
     expect(d.title).toBe("Tomatencreme – schnell und einfach selber machen");
   });
 });
+
+/** Erfundenes Rezept aus mehreren Teilen, wie es beim Drucken einer Backseite entsteht (Kopf- und Fußzeile des Browsers, Übersicht, Teile mit nummerierten Schritten) */
+const STAGED = `12.12.26, 10:15 Brötchen mit Beispielkörnern: Musterblog
+Musterblog
+BRÖTCHEN MIT BEISPIELKÖRNERN
+KLEINGEBÄCK MIT VORTEIG UND QUELLSTÜCK
+14. Mai 2020
+Diese Brötchen sind erfunden und dienen nur dem Test. Sie sind saftig und locker.
+
+ZUTATENÜBERSICHT
+Zutaten für 8 Stück
+Gesamtzubereitungszeit: 14 Stunden 30 Minuten
+120 g Weizenmehl
+80 g Wasser
+PLANUNGSBEISPIEL
+18:00 Uhr Vorteig ansetzen
+08:00 Uhr Hauptteig kneten
+
+VORTEIG
+40 g Wasser 20 °C 100 %
+40 g Weizenmehl 20 °C 100 %
+0,5g Hefe 5 °C 1 %
+1 Alles in eine Schüssel wiegen.
+2 Verrühren.
+3 Zwölf Stunden reifen lassen.
+
+HAUPTTEIG
+80 g Wasser 20 °C 80 %
+80 g Weizenmehl 20 °C 80 %
+2 g Salz 20 °C 2 %
+gesamter Vorteig 20 °C
+1 Alle Zutaten kneten.
+2 Eine Stunde ruhen lassen.
+3 Zu Brötchen formen und backen.
+
+© 2009-2026 musterblog.example
+Dieses Dokument ist ein Druck der Seite https://musterblog.example/broetchen
+Abgerufen am: 12.12.2026 10:15
+`;
+
+describe("parseRecipeText – Rezepte aus mehreren Teilen", () => {
+  const d = parseRecipeText(STAGED, { sourceKind: "pdf" });
+
+  it("Titel kommt aus der Kopfzeile des Ausdrucks, nicht aus der ersten Zeile", () => {
+    expect(d.title).toBe("Brötchen mit Beispielkörnern");
+  });
+  it("Zutaten stehen mit dem Namen des Teils als Gruppe, die Übersicht wird nicht doppelt gezählt", () => {
+    expect(d.ingredients.map((i) => `${i.group}|${i.name}`)).toEqual([
+      "Vorteig|Wasser",
+      "Vorteig|Weizenmehl",
+      "Vorteig|Hefe",
+      "Hauptteig|Wasser",
+      "Hauptteig|Weizenmehl",
+      "Hauptteig|Salz",
+      "Hauptteig|gesamter Vorteig",
+    ]);
+  });
+  it("Mengen, Einheiten und Temperaturen werden getrennt", () => {
+    const hefe = d.ingredients.find((i) => i.name === "Hefe");
+    expect(hefe).toMatchObject({ amount: 0.5, unit: "g", note: "5 °C" });
+    const vorteig = d.ingredients.find((i) => i.name === "gesamter Vorteig");
+    expect(vorteig).toMatchObject({ amount: null, note: "20 °C" });
+  });
+  it("Schritte werden je Teil nummeriert gelesen und tragen den Teil als Gruppe", () => {
+    expect(d.steps).toHaveLength(6);
+    expect(d.steps[0]).toMatchObject({ text: "Alles in eine Schüssel wiegen.", group: "Vorteig" });
+    expect(d.steps[5]).toMatchObject({ text: "Zu Brötchen formen und backen.", group: "Hauptteig" });
+  });
+  it("Stückzahl und Gesamtzeit kommen aus der Übersicht", () => {
+    expect(d.servings).toBe(8);
+    expect(d.times.totalMinutes).toBe(14 * 60 + 30);
+    expect(d.times.prepMinutes ?? null).toBeNull();
+  });
+  it("Beschreibung: Untertitel zuerst, ohne Logo, Datum und Fußzeile", () => {
+    expect(d.description).toMatch(/^Kleingebäck mit vorteig und quellstück/i);
+    expect(d.description).toContain("Diese Brötchen sind erfunden");
+    expect(d.description).not.toMatch(/Musterblog|2020|Abgerufen|©/);
+  });
+  it("weist darauf hin, dass die Übersicht nicht übernommen wurde", () => {
+    expect(d.warnings.join(" ")).toMatch(/Zutatenübersicht/);
+  });
+  it("Fuß- und Kopfzeilen des Browsers landen weder in Zutaten noch in Schritten", () => {
+    const all = [...d.ingredients.map((i) => i.name), ...d.steps.map((s) => s.text)].join("\n");
+    expect(all).not.toMatch(/Abgerufen|Dokument|©|12\.12\./);
+  });
+});
+
+describe("parseRecipeText – Lesefehler in Teilrezepten", () => {
+  it("Zeile mit Zahl, aber ohne Einheit wird gemeldet (g als Ziffer gelesen)", () => {
+    const d = parseRecipeText(STAGED.replace("40 g Wasser 20 °C 100 %", "9,89 Anstellgut 20 °C 100 %"), { sourceKind: "pdf" });
+    expect(d.warnings.join(" ")).toMatch(/fehlt die Einheit.*Anstellgut/);
+  });
+  it("ohne solche Zeile keine Meldung dazu", () => {
+    expect(parseRecipeText(STAGED, { sourceKind: "pdf" }).warnings.join(" ")).not.toMatch(/fehlt die Einheit/);
+  });
+});
+
+describe("parseRecipeText – gewöhnlicher Text mit Großbuchstaben bleibt unberührt", () => {
+  it("zwei Überschriften in Großbuchstaben ohne nummerierte Schritte sind keine Teilrezepte", () => {
+    const d = parseRecipeText("KUCHEN\n\nZUTATEN\n200 g Mehl\n100 g Zucker\n\nZUBEREITUNG\nAlles mischen.\nBacken.");
+    expect(d.ingredients.map((i) => i.group ?? null)).toEqual([null, null]);
+    expect(d.steps).toHaveLength(2);
+  });
+});

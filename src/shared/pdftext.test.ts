@@ -65,3 +65,20 @@ describe("ocrUsable / pagesLabel", () => {
     expect(pagesLabel([3, 5, 7])).toBe("Seiten 3, 5 und 7");
   });
 });
+
+describe("PDF-Text mit zwei Spalten", () => {
+  it("liest erst die linke, dann die rechte Spalte, wenn beide aus mehreren Zeilen bestehen", () => {
+    // links eine Tabelle, rechts nummerierte Schritte; beide mit deutlichem Abstand
+    const left = [["50 g", "Mehl"], ["30 g", "Wasser"], ["2 g", "Salz"], ["1 g", "Hefe"]];
+    const right = ["1 Alles abwiegen und", "gut vermischen.", "2 Eine Stunde ruhen.", "3 Formen und backen.", "4 Abkühlen lassen."];
+    const parts: TextPart[] = [
+      ...left.flatMap(([a, b], i) => [t(a as string, 10, 700 - i * 14, 25), t(b as string, 60, 700 - i * 14, 35)]),
+      // Schritte haben eigene Abstände (Absätze), nur die ersten beiden Zeilen liegen zufällig auf Höhe der Tabelle
+      ...right.map((s, i) => t(s, 300, [700, 686, 640, 600, 560][i] as number, 120)),
+    ];
+    const text = pageText(parts);
+    expect(text.indexOf("Hefe")).toBeLessThan(text.indexOf("1 Alles"));
+    expect(text).toContain("50 g Mehl");
+    expect(text.split("\n").some((l) => /Mehl.*Alles|Alles.*Mehl/.test(l))).toBe(false);
+  });
+});

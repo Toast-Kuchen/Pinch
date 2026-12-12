@@ -1,7 +1,10 @@
+import { layoutText, type LayoutWord } from "./layout.js";
+
 /**
  * Text einer PDF-Seite aus den Textteilen der Textebene (pdf.js) zusammensetzen. Rein, ohne DOM.
  * Die Teile kommen mit Position (y wächst nach oben wie im PDF); daraus entstehen Zeilen von links nach rechts,
  * größere senkrechte Lücken werden zu Leerzeilen (Absätze, Abschnitte wie „Zutaten“ und „Zubereitung“).
+ * Hat die Seite zwei Spalten (Zutatentabelle neben den Schritten), werden sie nacheinander gelesen (layout.ts).
  */
 
 export interface TextPart {
@@ -38,27 +41,48 @@ export function pageText(items: readonly TextPart[]): string {
   }
   lines.sort((a, b) => b.y - a.y);
 
+  // Wörter (Teile ohne trennende Lücke zusammengefasst) mit Position für die Spaltenerkennung
+  const boxes: LayoutWord[] = [];
   const out: string[] = [];
   let prev: Line | null = null;
   for (const l of lines) {
     const ps = l.parts.sort((a, b) => a.x - b.x);
     let s = "";
+    let cur: LayoutWord | null = null;
+    const flush = (): void => {
+      if (cur && cur.s.trim()) boxes.push(cur);
+      cur = null;
+    };
     ps.forEach((p, k) => {
+      const h = p.h || DEFAULT_H;
+      let split = k === 0;
       if (k) {
         const a = ps[k - 1]!;
-        const h = Math.max(a.h || DEFAULT_H, p.h || DEFAULT_H);
+        const hh = Math.max(a.h || DEFAULT_H, h);
         const gap = p.x - (a.x + (a.w || 0));
         const spaced = /\s$/.test(a.str) || /^\s/.test(p.str);
         // kleine Lücke: Teile gehören zum selben Wort; sonst ein Leerzeichen (breite Lücken = Spalten, ebenfalls ein Leerzeichen)
-        if (!spaced && gap > 0.12 * h) s += " ";
+        if (!spaced && gap > 0.12 * hh) {
+          s += " ";
+          split = true;
+        } else if (spaced) split = true;
       }
-      s += p.str.replace(/\s+/g, " ");
+      const str = p.str.replace(/\s+/g, " ");
+      s += str;
+      const w = p.w && p.w > 0 ? p.w : str.length * 0.5 * h;
+      if (split) flush();
+      if (cur) {
+        cur.s += str;
+        cur.x1 = Math.max(cur.x1, p.x + w);
+      } else cur = { s: str, x0: p.x, x1: p.x + w, y0: -(p.y + 0.8 * h), y1: -(p.y - 0.2 * h) };
     });
+    flush();
     if (prev && prev.y - l.y > 1.7 * Math.max(prev.h, l.h)) out.push("");
     out.push(s.replace(/ {2,}/g, " ").trim());
     prev = l;
   }
-  return out.join("\n");
+  const lay = layoutText(boxes);
+  return lay && lay.columns > 0 ? lay.text : out.join("\n");
 }
 
 /** Text mehrerer Seiten; zwischen den Seiten steht eine Leerzeile. */

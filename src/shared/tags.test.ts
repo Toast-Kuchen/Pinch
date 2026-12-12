@@ -31,7 +31,7 @@ describe("Gerichtsart", () => {
     expect(deriveTags(mk("Milchreis", ["Reis", "Milch", "Zucker"]))).not.toContain("Reisgericht");
     expect(deriveTags(mk("Reibekuchen", ["Kartoffeln", "Ei", "Mehl"]))).toContain("Beilage");
     expect(deriveTags(mk("Gemüsereis", ["Reis", "Möhren", "Erbsen"]))).toContain("Reisgericht");
-    expect(deriveTags(mk("Vanilleeis", ["Sahne", "Eigelb", "Zucker"]))).toContain("Dessert");
+    expect(deriveTags(mk("Vanilleeis", ["Sahne", "Eigelb", "Zucker"]))).toContain("Eis");
   });
   it("nimmt höchstens zwei Gerichtsarten", () => {
     const t = deriveTags(mk("Linsen-Curry-Suppe-Salat", ["Linsen", "Curry", "Wasser"]));
@@ -142,5 +142,26 @@ describe("Zusammenbau", () => {
     const c = tagCounts([["Suppe", "vegan"], ["Kuchen", "vegetarisch"], ["Suppe"]]);
     expect(c[0]).toEqual({ tag: "Suppe", count: 2 });
     expect(c.find((x) => x.tag === "vegetarisch")?.count).toBe(2);
+  });
+});
+
+describe("Eis", () => {
+  it("Joghurteis, Speiseeis, Sorbet und Eiscreme sind Eis, Reis und Milchreis nicht", () => {
+    expect(deriveTags(mk("Cremiges Joghurteis", ["Joghurt", "Sahne", "Zucker"]))).toContain("Eis");
+    expect(deriveTags(mk("Selbstgemachtes Speiseeis", ["Sahne", "Milch", "Zucker"]))).toContain("Eis");
+    expect(deriveTags(mk("Erdbeer-Sorbet", ["Erdbeeren", "Zucker", "Zitrone"]))).toContain("Eis");
+    expect(deriveTags(mk("Eiscreme mit Schokosoße", ["Sahne", "Schokolade", "Zucker"]))).toContain("Eis");
+    expect(deriveTags(mk("Milchreis", ["Reis", "Milch", "Zucker"]))).not.toContain("Eis");
+    expect(deriveTags(mk("Gebratener Reis", ["Reis", "Ei", "Möhren"]))).not.toContain("Eis");
+    expect(deriveTags(mk("Eisbergsalat mit Gurke", ["Eisbergsalat", "Gurke", "Essig"]))).not.toContain("Eis");
+    expect(deriveTags(mk("Eistee", ["Tee", "Zitrone", "Zucker"]))).not.toContain("Eis");
+  });
+  it("Eis zählt beim Filtern und Zählen auch als Dessert", () => {
+    const eis = deriveTags(mk("Cremiges Joghurteis", ["Joghurt", "Sahne", "Zucker"]));
+    expect(eis).not.toContain("Dessert");
+    expect(expandTags(eis)).toContain("Dessert");
+    const counts = tagCounts([eis, deriveTags(mk("Pudding", ["Milch", "Zucker", "Stärke"]))]);
+    expect(counts.find((c) => c.tag === "Dessert")?.count).toBe(2);
+    expect(counts.find((c) => c.tag === "Eis")?.count).toBe(1);
   });
 });

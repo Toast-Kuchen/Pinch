@@ -31,7 +31,9 @@ const DISH_RULES: [tag: string, re: RegExp][] = [
   ["Beilage", /(reibekuchen|kartoffelpuffer|puffer|puree|knodel|klosse|kroketten|pommes|bratkartoffeln|rosti)$/],
   ["Brötchen", /(brotchen|semmeln?|schrippen?|laugenstangen?)$/],
   ["Brot", /(brot|brote|baguette|ciabatta|focaccia|pumpernickel|laib)$/],
-  ["Dessert", /(dessert|pudding|mousse|tiramisu|panna|cotta|sorbet|parfait|kompott|grutze|schmarrn|waffeln?|pfannkuchen|eierkuchen|crepes?|pancakes?|palatschinken|milchreis|griessbrei|griesbrei)$|(^|[^r])eis$/],
+  // Eis vor Dessert (und vor Kuchen/Soße): "Joghurteis" ist Eis. "Reis" und "Milchreis" enden zwar auf "eis", sind aber keins.
+  ["Eis", /(eiscreme|eistorte|eiskuchen|eiskonfekt|eisbombe|eisbecher|eiskugeln?|gelato|sorbets?|granita|semifreddo)$|(^|[^r])eis$/],
+  ["Dessert", /(dessert|pudding|mousse|tiramisu|panna|cotta|parfait|kompott|grutze|schmarrn|waffeln?|pfannkuchen|eierkuchen|crepes?|pancakes?|palatschinken|milchreis|griessbrei|griesbrei)$/],
   ["Flammkuchen", /flammkuchen$/],
   ["Pizza", /(pizza|pizzen|calzone)$/],
   ["Quiche", /(quiche|quiches)$/],
@@ -177,8 +179,8 @@ function dietTag(input: TagInput): string | null {
   return dairyEgg || honey ? "vegetarisch" : "vegan";
 }
 
-/** Folgt aus dem Schlagwort (links) auch das rechte? ("vegan" ist auch "vegetarisch") */
-export const TAG_IMPLIES: Record<string, string[]> = { vegan: ["vegetarisch"] };
+/** Folgt aus dem Schlagwort (links) auch das rechte? ("vegan" ist auch "vegetarisch", "Eis" ist auch "Dessert") */
+export const TAG_IMPLIES: Record<string, string[]> = { vegan: ["vegetarisch"], Eis: ["Dessert"] };
 
 export function expandTags(tags: readonly string[]): string[] {
   const out = new Set(tags);

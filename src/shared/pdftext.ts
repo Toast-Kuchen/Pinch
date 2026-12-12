@@ -81,3 +81,20 @@ export function cleanScanText(raw: string): string {
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
+
+/**
+ * Unter dieser mittleren Sicherheit ist das Ergebnis der Texterkennung Zeichensalat. Gemessen (12.12.2026, Tesseract deutsch): Druckschrift
+ * (Scan, Foto) 92–95, Fotos ohne Schrift 25–32, Handschrift 25.
+ */
+export const MIN_OCR_CONF = 40;
+
+/** Hat die Texterkennung Text geliefert, der sich zu übernehmen lohnt (kein Zeichensalat aus Fotos oder Handschrift)? */
+export function ocrUsable(r: { conf: number; text: string }): boolean {
+  return r.conf >= MIN_OCR_CONF && /\p{L}{3,}/u.test(r.text);
+}
+
+/** "Seite 3" / "Seiten 3, 5 und 7" */
+export function pagesLabel(pages: number[]): string {
+  if (pages.length === 1) return `Seite ${pages[0]}`;
+  return `Seiten ${pages.slice(0, -1).join(", ")} und ${pages[pages.length - 1]}`;
+}

@@ -124,3 +124,166 @@ describe("Hilfsfunktionen", () => {
     expect(detectLanguage("xyz")).toBe("und");
   });
 });
+
+// Erfundene Webseite (als PDF gedruckt oder kopiert): Navigation, Einleitung mit Zutaten-Überschrift über Fließtext,
+// Rezeptkarte mit Bewertung, Kopfzeile mit Werten, Hinweise zwischen den Schritten, Nährwerte, Kommentare.
+const WEB = `
+Der Kochblog für Beispiele
+
+REZEPTE SHOP ÜBER MICH
+
+Startseite / Rezepte / Beilagen / Tomatencreme – schnell und einfach selber machen
+
+Tomatencreme – schnell und einfach selber
+
+machen
+
+Eine fruchtige Creme für Brot und Pasta.
+
+Zutaten für Tomatencreme
+
+Die Hauptzutat sind getrocknete Tomaten. Sie schmecken intensiver als frische.
+
+Käse, am liebsten ein kräftiger. Er gibt Würze.
+Nüsse, sie machen die Creme sämig.
+
+Für 500 g Pasta nimmst du die ganze Menge. Dazu passt Basilikum.
+
+Ein Rezept, viele Ideen
+
+Beilagen vegetarisch schnell
+
+Tomatencreme – schnell und einfach selber
+
+machen
+
+5 Bewertungen
+
+Sterne anklicken zum Bewerten
+
+Eine einfache Creme für Brot, Pasta oder als Dip.
+
+Rezept ausdrucken
+
+ZUBEREITUNG ZEIT GESAMT PORTIONEN
+
+10 Minuten 25 Minuten 4 Portionen
+
+Display bleibt an
+
+ZUTATEN
+
+DU BENÖTIGST EINEN STABMIXER
+
+200 g getrocknete Tomaten - Abtropfgewicht
+100 g Hartkäse - ideal wäre Pecorino
+50 - 60 g Walnüsse - je nach Packung
+2 Knoblauchzehen
+150 ml Olivenöl - mild, fruchtig
+
+1 Prise Chili
+
+Salz
+
+ANLEITUNG
+
+1. Die Nüsse ohne Fett rösten und abkühlen lassen.
+
+2. Die Tomaten abtropfen lassen und grob schneiden. Den
+Käse reiben.
+
+1. HINWEIS: Ein starker Mixer zerkleinert den Käse gleich mit.
+
+3. Alles pürieren, höchstens 1 Minute.
+
+4. In ein Glas füllen und kühl stellen.
+
+NÄHRWERTE PRO PORTION
+
+Kalorien: 300 kcal | Fett: 25 g
+
+WAS MEINST DU?
+
+Hast du die Creme schon probiert? Schreib mir.
+
+2 KOMMENTARE
+
+Anna
+9. Juni 2026 - 18:59
+Schmeckt toll, danke!
+ANTWORTEN >>
+
+Tom
+10. Juni 2026 - 13:02
+Mit 3 Eiern gebacken? Zutaten: 200 g Mehl dazu.
+`;
+
+describe("parseRecipeText – Rezeptkarte auf Webseiten", () => {
+  const d = parseRecipeText(WEB, { sourceKind: "pdf" });
+  it("Titel aus der Brotkrumenzeile, nicht die erste Zeile der Seite", () => {
+    expect(d.title).toBe("Tomatencreme – schnell und einfach selber machen");
+  });
+  it("Portionen und Zeiten aus Kopfzeile und Wertezeile", () => {
+    expect(d.servings).toBe(4);
+    expect(d.times).toMatchObject({ prepMinutes: 10, totalMinutes: 25 });
+    expect(d.warnings).toEqual([]);
+  });
+  it("nur die Zutaten der Karte, nicht der Fließtext darüber", () => {
+    expect(d.ingredients.map((i) => i.name)).toEqual([
+      "getrocknete Tomaten",
+      "Hartkäse",
+      "Walnüsse",
+      "Knoblauchzehen",
+      "Olivenöl",
+      "Chili",
+      "Salz",
+    ]);
+    expect(d.ingredients[0]).toMatchObject({ amount: 200, unit: "g", note: "Abtropfgewicht" });
+    expect(d.ingredients[2]).toMatchObject({ amount: 50, amountMax: 60, unit: "g", note: "je nach Packung" });
+    expect(d.ingredients[4]).toMatchObject({ amount: 150, unit: "ml", note: "mild, fruchtig" });
+    expect(d.ingredients[6]).toMatchObject({ amount: null, unit: null });
+  });
+  it("Schritte ohne Hinweise, Kommentare und Fußzeile", () => {
+    expect(d.steps).toHaveLength(4);
+    expect(d.steps[1]?.text).toBe("Die Tomaten abtropfen lassen und grob schneiden. Den Käse reiben.");
+    expect(d.steps.some((s) => /hinweis|kommentar|anna|schmeckt/i.test(s.text))).toBe(false);
+  });
+  it("Beschreibung: Kartentext, Zubehör, Hinweis, Nährwerte; keine Bewertungszeilen oder Kommentare", () => {
+    expect(d.description).toContain("Eine einfache Creme für Brot, Pasta oder als Dip.");
+    expect(d.description).toContain("Du benötigst einen Stabmixer");
+    expect(d.description).toContain("Hinweis: Ein starker Mixer zerkleinert den Käse gleich mit.");
+    expect(d.description).toContain("Nährwerte pro Portion: Kalorien: 300 kcal | Fett: 25 g");
+    expect(d.description).not.toMatch(/bewertungen|sterne anklicken|ausdrucken|kommentare|Anna|Mehl/i);
+  });
+  it("ohne Brotkrumenzeile: Titel über der Bewertung, Umbruch wird verbunden", () => {
+    const noCrumb = WEB.replace(/^Startseite .*$/m, "Einleitung");
+    expect(parseRecipeText(noCrumb).title).toBe("Tomatencreme – schnell und einfach selber machen");
+  });
+});
+
+describe("parseRecipeText – Randfälle", () => {
+  it("„Für 500 g Pasta“ sind keine 500 Portionen", () => {
+    const d = parseRecipeText("Nudeln\n\nFür 500 g Pasta nimmst du alles.\n\nZutaten\n500 g Pasta\n2 EL Öl\n\nZubereitung\nKochen.");
+    expect(d.servings).toBeNull();
+  });
+  it("schlichter Text mit Kommentaren am Ende: nur das Rezept zählt", () => {
+    const d = parseRecipeText("Brot\n\nZutaten\n500 g Mehl\n1 TL Salz\n\nZubereitung\n1. Mischen.\n2. Backen.\n\nKommentare\n\nMax\nSuper Rezept!");
+    expect(d.title).toBe("Brot");
+    expect(d.steps.map((s) => s.text)).toEqual(["Mischen.", "Backen."]);
+  });
+  it("Kopfzeile ohne passende Werte bleibt unverändert (keine Zuordnung)", () => {
+    const d = parseRecipeText("Kuchen\n\nZUBEREITUNG PORTIONEN\n\n15 Minuten\n\nZutaten\n200 g Mehl\n100 g Zucker\n\nZubereitung\n1. Backen.");
+    expect(d.ingredients).toHaveLength(2);
+    expect(d.servings).toBeNull();
+  });
+});
+
+describe("parseRecipeText – Zeichensalat aus Bildseiten", () => {
+  it("Zeilen wie „4 N A“ machen eine Überschrift über Fließtext nicht zur Zutatenliste", () => {
+    const noisy = WEB.replace("Zutaten für Tomatencreme\n", "Zutaten für Tomatencreme\n\n4 N A\n2 | W\n");
+    const d = parseRecipeText(noisy);
+    expect(d.ingredients.map((i) => i.name)).toContain("getrocknete Tomaten");
+    expect(d.ingredients).toHaveLength(7);
+    expect(d.title).toBe("Tomatencreme – schnell und einfach selber machen");
+  });
+});

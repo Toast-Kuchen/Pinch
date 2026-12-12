@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanScanText, pageText, pagesText, type TextPart } from "./pdftext.js";
+import { MIN_OCR_CONF, ocrUsable, pagesLabel, cleanScanText, pageText, pagesText, type TextPart } from "./pdftext.js";
 
 /** Teil mit Schriftgröße 10 an Position (x, y) */
 const t = (str: string, x: number, y: number, w = str.length * 5, h = 10): TextPart => ({ str, x, y, w, h });
@@ -49,5 +49,19 @@ describe("Erkannten Text aufräumen", () => {
 
   it("macht aus Seitenumbrüchen eine Leerzeile und entfernt weiche Trennstriche", () => {
     expect(cleanScanText("Scho\u00adkolade\fSeite 2")).toBe("Schokolade\n\nSeite 2");
+  });
+});
+
+describe("ocrUsable / pagesLabel", () => {
+  it("Druckschrift ja, Zeichensalat aus Fotos oder Handschrift nein", () => {
+    expect(ocrUsable({ conf: 93, text: "200 g Mehl\n1 Ei" })).toBe(true);
+    expect(ocrUsable({ conf: 29, text: ">\" Y g \\ Ü SS | NK Zutaten Wasser" })).toBe(false);
+    expect(ocrUsable({ conf: 90, text: "1 2 3 | ~ x" })).toBe(false);
+    expect(MIN_OCR_CONF).toBeGreaterThan(32);
+    expect(MIN_OCR_CONF).toBeLessThan(90);
+  });
+  it("Seitenangabe", () => {
+    expect(pagesLabel([3])).toBe("Seite 3");
+    expect(pagesLabel([3, 5, 7])).toBe("Seiten 3, 5 und 7");
   });
 });

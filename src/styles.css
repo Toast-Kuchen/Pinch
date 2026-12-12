@@ -230,7 +230,7 @@ div.recipe-ph { display: flex; align-items: center; justify-content: center; ove
 .ing-row .row-tools { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
 .ing-row .row-tools .icon-btn { width: 38px; height: 38px; }
 .ing-more { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-@media (max-width: 420px) { .ing-row { grid-template-columns: 4.4rem 5.5rem 1fr; } .ing-more { grid-template-columns: 1fr; } }
+@media (max-width: 420px) { .ing-row { grid-template-columns: 5rem 5.5rem 1fr; } .ing-more { grid-template-columns: 1fr; } }
 .step-row { display: grid; grid-template-columns: 28px 1fr; gap: 8px; padding: 8px 0; }
 .step-row .row-tools { grid-column: 2; display: flex; justify-content: flex-end; }
 .step-row .row-tools .icon-btn { width: 38px; height: 38px; }

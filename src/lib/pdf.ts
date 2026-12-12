@@ -3,7 +3,7 @@
  * Bei Scans (reine Bild-PDFs) werden die Seiten gezeichnet und laufen durch die Texterkennung (ocr.ts).
  * Alles auf dem Gerät: pdf.js liegt in public/vendor/pdfjs (Precache), nichts wird an einen Dienst gesendet.
  */
-import { pageText } from "@rezept/shared";
+import { ocrUsable, pageText, pagesLabel } from "@rezept/shared";
 import { abortError, createReader, isAbort, vendorUrl, type ProgressFn, type Reader } from "./ocr.js";
 
 /** Hat die Textebene einer Seite weniger Zeichen, gilt die Seite als Bild (Scan) und wird per Texterkennung gelesen. */
@@ -64,6 +64,8 @@ export interface PdfRead {
   pages: number;
   /** davon per Texterkennung gelesen (Seiten ohne Textebene, z. B. Scans) */
   ocrPages: number;
+  /** Seiten ohne Textebene, auf denen die Texterkennung keinen lesbaren Text fand (Fotos, Grafiken, Handschrift) */
+  skipped: number[];
   /** Seiten, die nicht gelesen werden konnten (Nummern) */
   failed: number[];
   notes: string[];
@@ -79,6 +81,7 @@ export async function readPdf(file: Blob, opts: { signal?: AbortSignal; onProgre
   const notes: string[] = [];
   const parts: string[] = [];
   const failed: number[] = [];
+  const skipped: number[] = [];
   let pages = 0;
   let ocrPages = 0;
   let reader: Reader | undefined;
@@ -110,8 +113,14 @@ export async function readPdf(file: Blob, opts: { signal?: AbortSignal; onProgre
               await pg.render({ canvasContext: c.getContext("2d")!, canvas: c, viewport: v }).promise;
               reader ??= createReader();
               const r = await reader.read(c, { ...(signal ? { signal } : {}), onProgress: (t, f) => onProgress?.(`${t}${of}`, (p - 1 + f) / pages) });
-              text = r.text;
-              ocrPages++;
+              // Fotos und Handschrift ergeben Zeichensalat (Sicherheit 25–32 gegenüber über 90 bei Druckschrift): nicht übernehmen
+              if (ocrUsable(r)) {
+                text = r.text;
+                ocrPages++;
+              } else {
+                text = "";
+                skipped.push(p);
+              }
               if (++sinceStart >= RECYCLE_AFTER) {
                 await reader.close();
                 sinceStart = 0;
@@ -138,8 +147,14 @@ export async function readPdf(file: Blob, opts: { signal?: AbortSignal; onProgre
   } finally {
     await reader?.close();
   }
-  if (failed.length) notes.push(`Nicht gelesen werden konnten die Seiten ${failed.join(", ")}.`);
+  if (failed.length) notes.push(`${pagesLabel(failed)} ${failed.length === 1 ? "konnte" : "konnten"} nicht gelesen werden.`);
   const text = parts.join("\n\n");
-  if (pages && !text.trim() && !notes.length) notes.push("Es konnte kaum Text erkannt werden.");
-  return { text, how: !text.trim() ? "" : ocrPages ? "ocr" : "pdf", pages, ocrPages, failed, notes };
+  if (pages && !text.trim() && !notes.length) {
+    notes.push(
+      skipped.length
+        ? "Im PDF wurde kein lesbarer Text gefunden. Es besteht aus Bildern oder Handschrift; die Texterkennung im Gerät liest nur Gedrucktes."
+        : "Es konnte kaum Text erkannt werden.",
+    );
+  }
+  return { text, how: !text.trim() ? "" : ocrPages ? "ocr" : "pdf", pages, ocrPages, skipped, failed, notes };
 }

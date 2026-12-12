@@ -5,7 +5,7 @@
  * Das Vorgehen entspricht dem Schwesterprojekt TripBase.
  */
 import * as P from "@rezept/shared";
-import type { Rect } from "@rezept/shared";
+import type { LayoutWord, Rect } from "@rezept/shared";
 
 /** Längste Kante des Bildes für die Erkennung (Pixel). Größer kostet auf dem iPhone viel Speicher. */
 const MAX_EDGE = 2600;
@@ -50,6 +50,7 @@ export interface ReadResult {
 interface TessWord {
   text: string;
   confidence: number;
+  bbox?: { x0: number; y0: number; x1: number; y1: number };
 }
 interface TessData {
   text?: string;
@@ -209,12 +210,13 @@ async function start(log?: (fraction: number) => void): Promise<TessWorker> {
   });
 }
 
-/** Ein Tesseract-Lauf: Text, mittlere Sicherheit und die Zahl sicher erkannter Wörter. */
-async function run(w: TessWorker, c: HTMLCanvasElement): Promise<{ text: string; conf: number; good: number }> {
+/** Ein Tesseract-Lauf: Text, mittlere Sicherheit, die Zahl sicher erkannter Wörter und die Wörter mit Position (für die Spaltenerkennung). */
+async function run(w: TessWorker, c: HTMLCanvasElement): Promise<{ text: string; conf: number; good: number; words: LayoutWord[] }> {
   const r = (await w.recognize(await toBlob(c), {}, { text: true, blocks: true })).data;
   const words = (r.blocks || []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines.flatMap((l) => l.words)));
   const good = words.filter((x) => x.confidence >= 75 && /\p{L}{2,}|\d{2,}/u.test(x.text)).length;
-  return { text: r.text || "", conf: r.confidence || 0, good };
+  const boxed: LayoutWord[] = words.flatMap((x) => (x.bbox ? [{ s: x.text, x0: x.bbox.x0, y0: x.bbox.y0, x1: x.bbox.x1, y1: x.bbox.y1, conf: x.confidence }] : []));
+  return { text: r.text || "", conf: r.confidence || 0, good, words: boxed };
 }
 
 /** Leser für mehrere Bilder nacheinander: Der Tesseract-Worker wird beim ersten Lesen gestartet und wiederverwendet (spart bei PDFs mit vielen Seiten die Startzeit). */
@@ -267,7 +269,9 @@ export function createReader(): Reader {
         check();
       }
     }
-    return { text: r.text, conf: r.conf, k: ((kk % 4) + 4) % 4, skew, sharp: a.sharp };
+    // Zweispaltige Seiten (Zutatentabelle | Schritte) und Zeichensalat aus Fotos: nach Position neu ordnen; sonst gilt der Text von Tesseract
+    const lay = P.layoutText(r.words);
+    return { text: lay ? lay.text : r.text, conf: r.conf, k: ((kk % 4) + 4) % 4, skew, sharp: a.sharp };
   };
 
   const close = async (): Promise<void> => {

@@ -114,3 +114,26 @@ describe("parseIngredientLine – Hinweis hinter Gedankenstrich", () => {
     expect(parseIngredientLine("1 Bund Soja-Sprossen")).toMatchObject({ name: "Soja-Sprossen" });
   });
 });
+
+describe("parseIngredientLine – Tabellenzeilen aus Backseiten", () => {
+  it("Dezimalzahl mit direkt angehängter Einheit („9,8g“) ist eine Menge", () => {
+    expect(parseIngredientLine("9,8g Anstellgut")).toMatchObject({ amount: 9.8, unit: "g", name: "Anstellgut" });
+    expect(parseIngredientLine("0,5kg Mehl")).toMatchObject({ amount: 0.5, unit: "kg", name: "Mehl" });
+  });
+  it("Temperatur und Prozent am Zeilenende werden zum Hinweis, nicht zum Namen", () => {
+    expect(parseIngredientLine("50 g Wasser 50 °C 17 %")).toMatchObject({ amount: 50, unit: "g", name: "Wasser", note: "50 °C" });
+    expect(parseIngredientLine("30 g Mehl 20°C")).toMatchObject({ amount: 30, unit: "g", name: "Mehl", note: "20 °C" });
+  });
+  it("Zeile ohne Menge mit Temperatur bleibt Zutat ohne Menge", () => {
+    expect(parseIngredientLine("gesamter Vorteig 20 °C")).toMatchObject({ amount: null, name: "gesamter Vorteig", note: "20 °C" });
+  });
+  it("Temperatur und vorhandener Hinweis werden zusammengeführt", () => {
+    const p = parseIngredientLine("5 g Hefe - frisch 5 °C");
+    expect(p.name).toBe("Hefe");
+    expect(p.note).toContain("frisch");
+    expect(p.note).toContain("5 °C");
+  });
+  it("Zahlen im Namen ohne Gradzeichen bleiben erhalten", () => {
+    expect(parseIngredientLine("20 g Anstellgut TA 200")).toMatchObject({ name: "Anstellgut TA 200" });
+  });
+});

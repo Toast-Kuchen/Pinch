@@ -53,11 +53,14 @@ const NOTE_HEAD = /^(tipp|tipps|hinweis(e)?|anmerkung(en)?|notes?|tips?|notizen|
 const NUTRI_HEAD = /^(n(?:ae|a)hrwerte|n(?:ae|a)hrwertangaben|nutrition(?:al)?(?: facts| information| info)?|valori nutrizionali|valeurs nutritives)\b/;
 /** Ende des Rezepts auf Webseiten: Kommentare, Werbung, Fußzeile (auf normalisiertem Text, ohne Umlaute). */
 const END_HEAD =
-  /^(was meinst du|\d+ kommentare?|kommentare?|kommentar (schreiben|hinterlassen|abgeben)|dein kommentar|hinterlasse (uns )?(einen|ein) kommentar|rezept bewertung|auch interessant|beliebteste rezepte|a(?:e)?hnliche rezepte|das (?:konnte|koennte) dir auch gefallen|mehr rezepte|beitrag teilen|impressum|datenschutz(?:erklarung)?|hat dir (?:mein|das|dieses) rezept gefallen|related recipes|you might also like|leave a (?:comment|reply)|comments?|share this|all rights reserved)\b/;
+  /^(was meinst du|\d+ kommentare?|kommentare?|kommentar (schreiben|hinterlassen|abgeben)|dein kommentar|hinterlasse (uns )?(einen|ein) kommentar|rezept bewertung|auch interessant|beliebteste rezepte|a(?:e)?hnliche rezepte|das (?:konnte|koennte) dir auch gefallen|mehr rezepte|beitrag teilen|impressum|datenschutz(?:erklarung)?|hat dir (?:mein|das|dieses) rezept gefallen|related recipes|you might also like|leave a (?:comment|reply)|comments?|share this|all rights reserved|dieses dokument ist ein druck|abgerufen am)\b/;
+/** Urheberhinweis am Ende gedruckter Webseiten ("© 2009-2026 …"): danach kommt kein Rezept mehr (auf der unveränderten Zeile). */
+const COPYRIGHT = /^(?:©|\(c\)\s*\d{4}|copyright\b)/i;
 
 type HeadKind = "ingredients" | "steps" | "notes" | "nutrition" | "end" | null;
 
 function headerKind(line: string): HeadKind {
+  if (COPYRIGHT.test(line.trim())) return "end";
   const n = normalizeText(line.replace(/[:：]\s*$/, ""));
   if (!n || n.length > 60) return null;
   const rest = (re: RegExp): string | null => {
@@ -123,6 +126,8 @@ function extractMeta(line: string): Meta {
   const meta: Meta = { servings: null, times: {}, isMeta: false };
   if (line.length > 140) return meta;
   for (const p of TIME_PATTERNS) {
+    // "Gesamtzubereitungszeit" ist die Gesamtzeit, keine Arbeitszeit
+    if (p.key === "prepMinutes" && /gesamt\s*(?:zubereitungs|arbeits|vorbereitungs)zeit/i.test(line)) continue;
     const m = p.re.exec(line);
     if (m) {
       const d = parseDurationText(m[2] ?? "");
@@ -202,7 +207,8 @@ function looksLikeIngredient(line: string): boolean {
 function isContinuation(prevRaw: string, line: string): boolean {
   const unbalanced = (prevRaw.match(/\(/g)?.length ?? 0) > (prevRaw.match(/\)/g)?.length ?? 0);
   const prevOpen = /[,\-–]\s*$/.test(prevRaw) || /\b(und|oder|and|or|of|von|mit|with|bzw\.?)\s*$/i.test(prevRaw) || unbalanced;
-  return prevOpen && /^[a-zäöü(]/.test(line);
+  // eine offene Klammer wird auch von einem Großbuchstaben fortgesetzt ("Roggenschrot (grob) (zum" / "Bestreuen)")
+  return prevOpen && (unbalanced ? /^\p{L}|^\(/u.test(line) : /^[a-zäöü(]/.test(line));
 }
 
 function titleCaseIfShouting(s: string): string {
@@ -384,15 +390,158 @@ function findRecipeCard(lines: string[]): Card | null {
   return card;
 }
 
+// --- Gedruckte Webseiten: Seitenränder, Titel der Seite, Teilrezepte -------------------------------------------------------
+
+/** Kopf einer gedruckten Webseite (Browser): "30.03.26, 22:51 Vollkornkörnerbrötchen: Plötzblog" = Datum, Uhrzeit, Seitentitel. */
+const PRINT_HEADER = /^\d{1,2}\.\d{1,2}\.\d{2,4},?\s+\d{1,2}:\d{2}\s+(\S.*)$/;
+/** Fuß einer gedruckten Seite: Adresse mit Seitenzähler ("https://… 1/3") oder nur der Zähler ("2/3"). */
+const PRINT_FOOTER = /^(?:https?:\/\/\S+\s+)?(?:seite\s+)?\d{1,3}\s*(?:\/|von)\s*\d{1,3}$/i;
+
+/** Seitentitel ohne den Namen der Webseite: "Rezept | Seite", "Rezept - Seite" (der längere Teil gilt), "Rezept: Seite" (ein einzelnes Wort am Ende). */
+function pageTitle(raw: string): string {
+  for (const sep of [/\s\|\s/, /\s[–—]\s/, /\s-\s/]) {
+    const parts = raw.split(sep).map((p) => p.trim()).filter(Boolean);
+    if (parts.length >= 2) return parts.reduce((a, b) => (b.length > a.length ? b : a));
+  }
+  const m = /^(.+?):\s+(\S+)$/.exec(raw.trim());
+  if (m && (m[1] as string).length > (m[2] as string).length) return (m[1] as string).trim();
+  return raw.trim();
+}
+
+/** Browser-Kopf- und Fußzeilen jeder gedruckten Seite entfernen; der Seitentitel aus der ersten Kopfzeile bleibt als Titelvorschlag. */
+function stripPrintFurniture(lines: string[]): { lines: string[]; title?: string } {
+  let title: string | undefined;
+  const out: string[] = [];
+  for (const l of lines) {
+    const t = l.trim();
+    const h = PRINT_HEADER.exec(t);
+    if (h) {
+      title ??= pageTitle(h[1] as string);
+      continue;
+    }
+    if (t && PRINT_FOOTER.test(t)) continue;
+    out.push(l);
+  }
+  return title ? { lines: out, title } : { lines: out };
+}
+
+/** Abstand zweier Zeichenfolgen 0 (gleich) … 1 (ganz verschieden), Levenshtein. */
+function editRatio(a: string, b: string): number {
+  if (!a || !b) return 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min((prev[j] as number) + 1, (cur[j - 1] as number) + 1, (prev[j - 1] as number) + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return (prev[b.length] as number) / Math.max(a.length, b.length);
+}
+
+/** Wiederholt die Zeile den Titel (stilisierte Überschrift im Bild, von der Texterkennung leicht verlesen)? */
+function echoesTitle(line: string, title: string): boolean {
+  const a = normalizeText(line).replace(/\s/g, "");
+  const b = normalizeText(title).replace(/\s/g, "");
+  return a.length >= 6 && b.length >= 6 && editRatio(a, b) <= 0.3;
+}
+
+/** Überschrift in Großbuchstaben: ein bis vier Wörter, nur Buchstaben ("ROGGENSAUERTEIG", "FÜR DEN TEIG"). */
+function isHeadingLine(t: string): boolean {
+  return isShouting(t) && !/[\d.:;,!?]/.test(t) && t.split(/\s+/).length <= 4 && t.length <= 40;
+}
+
+const STEP_NUM = /^(\d{1,2})\s+(?=\S)/;
+
+interface Stage {
+  head: string;
+  ing: string[];
+  steps: string[];
+}
+interface Staged {
+  /** Zeilen vor dem ersten Teilrezept (Einleitung) */
+  intro: string[];
+  /** Zutatenübersicht und Planungsbeispiel zwischen Einleitung und erstem Teilrezept (wird nicht übernommen) */
+  overview: string[];
+  stages: Stage[];
+}
+
+/** Zerlegt Schrittzeilen anhand der Nummern 1, 2, 3 … (ohne Punkt: "1 Die Zutaten …"); Folgezeilen gehören zum vorigen Schritt. */
+function splitNumbered(lines: string[]): string[] {
+  const steps: string[] = [];
+  let cur: string[] | null = null;
+  let expected = 1;
+  for (const l of lines) {
+    const t = l.trim();
+    if (!t) continue;
+    const m = STEP_NUM.exec(t);
+    if (m && Number(m[1]) === expected) {
+      if (cur) steps.push(joinLines(cur));
+      cur = [t.slice(m[0].length)];
+      expected++;
+    } else cur?.push(t);
+  }
+  if (cur) steps.push(joinLines(cur));
+  return steps.filter(Boolean);
+}
+
+/**
+ * Backblogs drucken Rezepte aus mehreren Teilen: je Teil eine Überschrift in Großbuchstaben ("ROGGENSAUERTEIG"), links die Zutatentabelle,
+ * rechts die Schritte mit eigener Nummerierung ab 1. Erkannt wird das, wenn mindestens zwei solche Überschriften jeweils Zutatenzeilen und
+ * danach nummerierte Schritte 1, 2 … haben. Die Zutatenübersicht und das Planungsbeispiel davor wiederholen nur und werden übersprungen.
+ */
+function findStages(lines: string[]): Staged | null {
+  const heads: number[] = [];
+  lines.forEach((l, i) => {
+    const t = l.trim();
+    if (t && headerKind(t) === null && isHeadingLine(t)) heads.push(i);
+  });
+  let endAt = lines.findIndex((l) => l.trim() !== "" && headerKind(l) === "end");
+  if (endAt < 0) endAt = lines.length;
+  const stages: (Stage & { at: number })[] = [];
+  for (let k = 0; k < heads.length; k++) {
+    const at = heads[k] as number;
+    if (at >= endAt) break;
+    const next = Math.min(heads[k + 1] ?? lines.length, endAt);
+    const body = lines.slice(at + 1, next);
+    const first = body.findIndex((l) => {
+      const m = STEP_NUM.exec(l.trim());
+      return !!m && Number(m[1]) === 1 && l.trim().slice(m[0].length).split(/\s+/).length >= 3;
+    });
+    if (first < 0) continue;
+    const ing = body.slice(0, first).filter((l) => l.trim());
+    const steps = body.slice(first);
+    if (ing.length > 30 || ing.some((l) => l.trim().split(/\s+/).length > 12)) continue;
+    if (splitNumbered(steps).length < 2) continue;
+    stages.push({ at, head: lines[at]!.trim(), ing, steps });
+  }
+  if (stages.length < 2) return null;
+  const firstAt = stages[0]!.at;
+  const ov = lines.findIndex((l, i) => i < firstAt && l.trim() !== "" && (headerKind(l) === "ingredients" || normalizeText(l).startsWith("zutaten")));
+  const cut = ov >= 0 ? ov : firstAt;
+  return { intro: lines.slice(0, cut), overview: lines.slice(cut, firstAt), stages: stages.map(({ head, ing, steps }) => ({ head, ing, steps })) };
+}
+
+/** Sätze ab dem zuletzt vollständigen Satz kürzen, höchstens `max` Zeichen. */
+function shorten(s: string, max: number): string {
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max);
+  const end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "));
+  return end > max * 0.5 ? cut.slice(0, end + 1) : cut.trimEnd() + " …";
+}
+
 export function parseRecipeText(
   input: string,
   opts: { sourceKind?: RecipeSource["kind"]; sourceUrl?: string; language?: string } = {},
 ): RecipeDraft {
   const text = cleanOcrText(input);
-  let lines = text.split("\n");
+  const fur = stripPrintFurniture(text.split("\n"));
+  let lines = fur.lines;
+  const printTitle = fur.title;
   const warnings: string[] = [];
-  const card = findRecipeCard(lines);
+  // Rezept aus mehreren Teilen (Sauerteig, Vorteig, Hauptteig …) oder einzelne Rezeptkarte in einer Webseite
+  const staged = findStages(lines);
+  const card = staged ? null : findRecipeCard(lines);
   if (card) lines = card.lines;
+  if (staged) lines = staged.intro;
   const extra: string[] = [];
   const nutriLines: string[] = [];
   let nutriTitle = "";
@@ -448,8 +597,16 @@ export function parseRecipeText(
     else noteLines.push(line);
   }
 
+  // Die Übersicht vor den Teilrezepten wird nicht übernommen, nennt aber oft Stückzahl und Gesamtzeit
+  for (const l of staged?.overview ?? []) {
+    const m = extractMeta(l);
+    if (!m.isMeta) continue;
+    if (servings === null && m.servings !== null) servings = m.servings;
+    Object.assign(times, { ...m.times, ...times });
+  }
+
   // Fallback ohne Überschriften: Zeilen klassifizieren
-  if (!hasIngHeader && !hasStepHeader) {
+  if (!staged && !hasIngHeader && !hasStepHeader) {
     const rest: string[] = [];
     const title = pre.find((l) => l.trim());
     for (const l of pre) {
@@ -475,47 +632,73 @@ export function parseRecipeText(
 
   // Titel + Beschreibung
   const preNonEmpty = pre.filter((l) => l.trim());
-  let title = card?.title ?? preNonEmpty[0]?.trim() ?? "";
+  const known = card?.title ?? printTitle;
+  let title = known ?? preNonEmpty[0]?.trim() ?? "";
   title = title.replace(/^(rezept|recipe)\s*[:\-]\s*/i, "");
   title = titleCaseIfShouting(title);
-  const descParts = card?.title ? preNonEmpty : preNonEmpty.slice(1);
-  let description = joinLines(descParts);
-  if (description.length > 600) description = description.slice(0, 600).trimEnd() + " …";
+  const descParts = known ? preNonEmpty : preNonEmpty.slice(1);
+  let description: string;
+  if (printTitle && !card?.title) {
+    // gedruckte Seite: alles bis zur Wiederholung des Titels (Logo, stilisierte Überschrift im Bild) weglassen, ebenso das Datum des Beitrags;
+    // Zeilen in Großbuchstaben darüber sind der Untertitel
+    const echo = descParts.findIndex((l) => echoesTitle(l, title));
+    const rest = (echo >= 0 ? descParts.slice(echo + 1) : descParts).filter((l) => !/^\d{1,2}\.\s*\p{L}+\.?\s*\d{4}$/u.test(l.trim()));
+    const lead = rest.filter((l) => isShouting(l.trim())).map((l) => sentenceCase(l.trim()));
+    const body = rest.filter((l) => !isShouting(l.trim()));
+    description = [joinLines(lead), joinLines(body)].filter(Boolean).join("\n\n");
+  } else description = joinLines(descParts);
+  description = shorten(description, 900);
 
   // Zutaten
   const ingredients: DraftIngredient[] = [];
-  let group: string | undefined;
-  for (const raw of ingLines) {
-    const l = raw.trim();
-    if (!l) continue;
-    const startsQty = parseQuantityPrefix(l.replace(/^[\s\-•*·▪●○□☐]+/, "")).amount !== null;
-    if (!startsQty && (/:\s*$/.test(l) || /^für\s/i.test(l) || /^for\s+the\s/i.test(l)) && l.split(/\s+/).length <= 6) {
-      group = l.replace(/[:：]\s*$/, "").trim();
-      continue;
+  const addIngredients = (list: string[], startGroup?: string): void => {
+    let group = startGroup;
+    for (const raw of list) {
+      const l = raw.trim();
+      if (!l) continue;
+      const startsQty = parseQuantityPrefix(l.replace(/^[\s\-•*·▪●○□☐]+/, "")).amount !== null;
+      if (!startsQty && (/:\s*$/.test(l) || /^für\s/i.test(l) || /^for\s+the\s/i.test(l)) && l.split(/\s+/).length <= 6) {
+        group = l.replace(/[:：]\s*$/, "").trim();
+        continue;
+      }
+      if (!startsQty && isShouting(l) && l.split(/\s+/).length >= 2 && l.split(/\s+/).length <= 8) {
+        // "DU BENÖTIGST EINEN MULTI-ZERKLEINERER" ist ein Hinweis, "FÜR DEN TEIG" eine Gruppe
+        if (/benotig|utensil|equipment|zubehor|you (will )?need/.test(normalizeText(l))) extra.push(sentenceCase(l));
+        else group = titleCaseIfShouting(l.replace(/[:：]\s*$/, "").trim());
+        continue;
+      }
+      const prev = ingredients[ingredients.length - 1];
+      if (prev && !startsQty && prev.raw && isContinuation(prev.raw, l)) {
+        // "Roggenschrot (grob) (zum 20°C" + "Bestreuen)": die Temperatur der Tabellenspalte gehört ans Ende
+        const tm = /^(.*?)\s+(\d{1,3}\s*°\s*C)$/i.exec(prev.raw);
+        const p = parseIngredientLine(tm ? `${tm[1]} ${l} ${tm[2]}` : `${prev.raw} ${l}`);
+        Object.assign(prev, { amount: p.amount, amountMax: p.amountMax, unit: p.unit, name: p.name, note: p.note, raw: p.raw });
+        continue;
+      }
+      const p = parseIngredientLine(l);
+      if (!p.name) continue;
+      const di: DraftIngredient = { amount: p.amount, unit: p.unit, name: p.name, raw: p.raw };
+      if (p.amountMax != null) di.amountMax = p.amountMax;
+      if (p.note) di.note = p.note;
+      if (group) di.group = group;
+      ingredients.push(di);
     }
-    if (!startsQty && isShouting(l) && l.split(/\s+/).length >= 2 && l.split(/\s+/).length <= 8) {
-      // "DU BENÖTIGST EINEN MULTI-ZERKLEINERER" ist ein Hinweis, "FÜR DEN TEIG" eine Gruppe
-      if (/benotig|utensil|equipment|zubehor|you (will )?need/.test(normalizeText(l))) extra.push(sentenceCase(l));
-      else group = titleCaseIfShouting(l.replace(/[:：]\s*$/, "").trim());
-      continue;
-    }
-    const prev = ingredients[ingredients.length - 1];
-    if (prev && !startsQty && prev.raw && isContinuation(prev.raw, l)) {
-      const p = parseIngredientLine(`${prev.raw} ${l}`);
-      Object.assign(prev, { amount: p.amount, amountMax: p.amountMax, unit: p.unit, name: p.name, note: p.note, raw: p.raw });
-      continue;
-    }
-    const p = parseIngredientLine(l);
-    if (!p.name) continue;
-    const di: DraftIngredient = { amount: p.amount, unit: p.unit, name: p.name, raw: p.raw };
-    if (p.amountMax != null) di.amountMax = p.amountMax;
-    if (p.note) di.note = p.note;
-    if (group) di.group = group;
-    ingredients.push(di);
-  }
+  };
+  addIngredients(ingLines);
 
   // Schritte
   const steps: DraftStep[] = [];
+  for (const st of staged?.stages ?? []) {
+    const group = titleCaseIfShouting(st.head);
+    addIngredients(st.ing, group);
+    for (const t of splitNumbered(st.steps)) steps.push({ text: t, group });
+  }
+  if (staged) {
+    // In Tabellen mit Gramm-Angaben hat jede Zeile mit Zahl auch eine Einheit; fehlt sie, wurde meist das „g“ als Ziffer gelesen („9,89“ statt „9,8g“)
+    const noUnit = ingredients.filter((i) => i.amount !== null && !i.unit).map((i) => i.name);
+    if (noUnit.length) warnings.push(`Bei ${noUnit.length === 1 ? "dieser Zutat" : "diesen Zutaten"} fehlt die Einheit, vermutlich ein Lesefehler der Texterkennung: ${noUnit.join(", ")}. Bitte die Menge prüfen.`);
+  }
+  if (staged?.overview.some((l) => l.trim())) warnings.push("Zutatenübersicht und Planungsbeispiel wurden nicht übernommen: Die Zutaten stehen bei den einzelnen Teilen.");
   for (const t of splitSteps(stepLines)) {
     // "1. HINWEIS: …" steht auf Webseiten zwischen den Schritten, ist aber kein Schritt
     if (/^(hinweis|tipp|anmerkung|note|tip)\s*\d*\s*:/i.test(t)) extra.push(t.replace(/^[\p{L}]+/u, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()));

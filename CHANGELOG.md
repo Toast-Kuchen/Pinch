@@ -1,5 +1,17 @@
 # Änderungsprotokoll
 
+## 2.3.4 – 12.12.2026 – Backblog-PDF mit zwei Spalten und Teilrezepten sauber einlesen
+
+Rückmeldung vom iPhone: Das PDF „Vollkornkörnerbrötchen“ (Ausdruck einer Backblog-Seite, 3 Seiten, ohne Textebene) wurde falsch zugeordnet: Tabelle und Schritte zeilenweise vermischt („384 g Wasser 110% 10:32 U…“), „9,8g“ als Menge 9 mit Namen „,8g …“, Schritte als Zutaten, Titel = Kopfzeile des Browsers, Foto- und Logorauschen in der Beschreibung.
+
+- **Spalten:** Die Texterkennung liest Seiten mit Tabelle links und Schritten rechts jetzt spaltenweise (`src/shared/layout.ts`), Tabellenzeilen bleiben zusammen. Zeichensalat aus Fotos, Logo und QR-Code wird entfernt, ohne echte Wörter zu verlieren. Einspaltige Seiten laufen unverändert.
+- **Teilrezepte:** „ROGGENSAUERTEIG“, „VORTEIG“, „QUELLSTÜCK“, „HAUPTTEIG“ werden Abschnitte, sowohl bei den Zutaten als auch bei den Schritten (Nummerierung je Teil). Zutatenübersicht und Planungsbeispiel werden nicht doppelt übernommen; aus der Übersicht kommen Stückzahl (9) und Gesamtzeit (15 Std. 28 Min.).
+- **Titel und Beschreibung:** Titel aus der Kopfzeile des Ausdrucks („Vollkornkörnerbrötchen“), nicht aus der ersten Zeile; Kopf- und Fußzeilen, Urheberhinweis und „Abgerufen am“ entfallen; die Beschreibung beginnt mit dem Untertitel und enthält keine Logo- und Datumszeilen. Die Kürzung erfolgt an einer Satzgrenze (900 statt hartem Schnitt bei 600 Zeichen).
+- **Mengen:** „9,8g“ (Zahl mit Komma und angehängter Einheit) wird als 9,8 g gelesen. Temperatur und Prozent am Zeilenende („Wasser 50°C 17%“) werden zu Hinweis „50 °C“, die Prozentangabe entfällt. „gesamter Vorteig 20°C“ bleibt Zutat ohne Menge. Ein Hinweis in Klammern über zwei Zeilen („Roggenschrot (grob) (zum“ / „Bestreuen)“) wird wieder zusammengesetzt.
+- **Meldung:** Zeilen mit Zahl, aber ohne Einheit in Teilrezepten werden in der Vorschau gemeldet (meist wurde das „g“ als Ziffer gelesen).
+- Grenzen: Lesefehler der Texterkennung bleiben möglich und müssen in der Vorschau geprüft werden (im Beispiel „9,89“ statt „9,8 g“ beim Anstellgut; die Meldung weist darauf hin). Die Mengenanzeige rundet nahe Brüche („0,98“ erscheint als „1“, „9,89“ als „9 ⅞“); gespeichert wird der genaue Wert, solange das Feld nicht von Hand geändert wird.
+- Teststand: Typprüfung, 219 Tests (26 neu: Spalten, Rauschen, Tabellen, Mengen, Teilrezepte, Warnung), Build, Browsertests in Chrome: das echte Vollkornbrötchen-PDF (Titel, 9 Stück, 20 Zutaten in 4 Abschnitten mit Menge, Einheit und Temperatur, 29 Schritte mit Abschnitt, keine Konsolenfehler), das Pesto-PDF unverändert, Rezeptkarte, Foto, PDF, Scan, Abgleich, Bilder und Start online und offline unverändert grün. **Nicht geprüft:** iPhone/Safari, andere Blogs mit anderem Layout.
+
 ## 2.3.3 – 12.12.2026 – Beschreibungsfeld größer
 
 - Das Feld „Beschreibung“ im Rezeptformular (und in der Übersetzung) zeigt jetzt 7 statt 2 bzw. 3 Zeilen. Importierte Rezepte bringen oft längere Texte mit (Hinweise, Zubehör, Nährwerte), die vorher nur über Scrollen im kleinen Feld lesbar waren. Weiter vergrößerbar per Ziehen.

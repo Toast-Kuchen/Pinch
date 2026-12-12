@@ -2,7 +2,7 @@
 
 Private Rezeptsammlung als installierbare Web-App (PWA), offline-first, iPhone zuerst, deutsche Oberfläche.
 Live: https://toast-kuchen.github.io/Pinch/ (GitHub Pages aus `main`, per GitHub Actions gebaut; öffentliches Repo – keine Geheimnisse committen).
-Version 2.0.0 (`APP_VERSION` in `src/shared/index.ts`, `version` in `package.json`).
+Version 2.0.1 (`APP_VERSION` in `src/shared/index.ts`, `version` in `package.json`).
 
 ## Ziel und Stand
 
@@ -40,6 +40,7 @@ Version 2.0.0 (`APP_VERSION` in `src/shared/index.ts`, `version` in `package.jso
 6. **Deutsche Texte:** Alle sichtbaren Texte bleiben Deutsch.
 7. **Kein Server, keine Cloud-Dienste:** Daten verlassen das Gerät nur als Datei, die der Nutzer selbst teilt. Neue Laufzeit-Abhängigkeiten nur nach Absprache.
 8. **Handy zuerst:** Bedienelemente mindestens 44 px, Safe-Area-Abstände (`env(safe-area-inset-*)`) beachten.
+9. **Start nicht ohne Diagnose:** Der Startbildschirm (`src/pages/Splash.tsx`, `src/lib/startup.ts`) zeigt nach 6 s den hängenden Startschritt und eine Selbstprüfung von IndexedDB, nach 12 s lädt er einmal neu. Auf dem iPhone blieb der Start bei „Rezepte werden geöffnet …“ hängen (12.12.2026, Ursache offen). Neue Startschritte in `init()` (`src/db/store.ts`) immer mit `startStep` benennen und nichts vor `ready` einbauen, das ohne Zeitlimit auf das Netz oder den Browser wartet.
 
 ## Starten und prüfen
 

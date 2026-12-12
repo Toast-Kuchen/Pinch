@@ -1,5 +1,16 @@
 # Änderungsprotokoll
 
+## 2.0.1 – 12.12.2026 – Start auf dem iPhone absichern
+
+Auf einem iPhone blieb die Seite bei „Rezepte werden geöffnet …“ stehen (Version 1.0.0 auf GitHub Pages). Die Ursache ist noch nicht bestätigt: Safari lässt IndexedDB-Anfragen mancherorts ohne Fehlermeldung hängen. Diese Version macht den Hänger sichtbar und versucht, ihn abzufangen.
+
+- Startschritte werden mitgeführt („Speicher aufwecken“, „Datenbank öffnen“, „Geräte-Kennung lesen“, „Einstellungen lesen“, „Rezepte laden“). Bei einem Fehler nennt die Fehlerseite den Schritt.
+- Dauert der Start länger als 6 Sekunden, zeigt der Startbildschirm den hängenden Schritt, eine Selbstprüfung des Gerätespeichers (IndexedDB öffnen, Text, Bytes und Blob speichern, jeweils ohne PouchDB), Umgebungsangaben (Version, Tab oder installiert, Service Worker, Browser) und einen Knopf „Neu laden“.
+- Nach 12 Sekunden lädt die Seite einmal automatisch neu (einmal pro Sitzung; der Merker wird nach erfolgreichem Start gelöscht).
+- Vor dem Öffnen der Datenbank wird kurz eine unwichtige Datenbank (`pinch-warmup`) geöffnet (höchstens 2,5 Sekunden Wartezeit), ein bekannter Kniff gegen die hängende erste Anfrage unter iOS.
+- Neu: `src/lib/startup.ts`, `src/pages/Splash.tsx`, `test/startup.test.ts` (6 Tests).
+- Teststand: Typprüfung, 113 Tests, Build, Browsertest in Chrome mit künstlich hängender IndexedDB (nur eine Datenbank, alle Datenbanken, nur beim ersten Laden) und künstlich scheiterndem Blob-Schreiben. Echtes iPhone/Safari nicht geprüft; ob der Hänger damit behoben ist, ist offen.
+
 ## 2.0.0 – 12.12.2026 – Ohne Server
 
 Pinch braucht keinen Server mehr. Alle Daten liegen auf dem Gerät.

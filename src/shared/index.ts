@@ -10,6 +10,8 @@ export * from "./shopping.js";
 export * from "./duplicates.js";
 export * from "./recipeText.js";
 export * from "./schemaorg.js";
+export * from "./recipeJson.js";
+export * from "./aiPrompt.js";
 export * from "./conflicts.js";
 export * from "./syncplan.js";
 export * from "./migrate.js";
@@ -20,4 +22,4 @@ export * from "./layout.js";
 
 /** Name der lokalen Datenbank auf dem Gerät. */
 export const DB_NAME = "rezepte";
-export const APP_VERSION = "2.3.4";
+export const APP_VERSION = "2.4.0";

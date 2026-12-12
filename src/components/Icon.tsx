@@ -17,6 +17,7 @@ const P: Record<string, string> = {
   x: "M6 6l12 12 M18 6L6 18",
   camera: "M4 8h3l2-3h6l2 3h3v11H4z M12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z",
   file: "M7 3h7l4 4v14H7z M14 3v4h4 M10 12h5 M10 16h5",
+  copy: "M9 9h11v11H9z M5 15V4h11",
   link: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1 M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
   text: "M5 6h14 M5 12h14 M5 18h9",
   warn: "M12 4l9 16H3z M12 10v4 M12 17v.5",

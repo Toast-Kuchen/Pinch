@@ -1,6 +1,6 @@
 {
   "name": "pinch",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "private": true,
   "description": "Pinch – private Rezeptverwaltung als PWA, offline-first",
   "license": "UNLICENSED",
@@ -9,7 +9,10 @@
     "node": ">=20"
   },
   "scripts": {
+    "vendor": "node scripts/vendor.mjs",
+    "predev": "node scripts/vendor.mjs",
     "dev": "vite",
+    "prebuild": "node scripts/vendor.mjs",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
@@ -22,15 +25,19 @@
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@tesseract.js-data/deu": "1.0.0",
     "@types/node": "^22.10.0",
     "@types/pouchdb-browser": "^6.1.5",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
+    "pdfjs-dist": "6.5.438",
     "pouchdb-adapter-memory": "^9.0.0",
     "pouchdb-core": "^9.0.0",
     "pouchdb-mapreduce": "^9.0.0",
     "pouchdb-replication": "^9.0.0",
+    "tesseract.js": "7.0.0",
+    "tesseract.js-core": "7.0.0",
     "typescript": "~5.6.3",
     "vite": "^5.4.11",
     "vite-plugin-pwa": "^0.21.1",

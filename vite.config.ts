@@ -41,7 +41,8 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ["**/*.{js,css,html,svg,png,webmanifest,woff2}"],
+        // wasm, gz und mjs: Texterkennung (Tesseract.js) und PDF (pdf.js) aus public/vendor, damit Foto- und PDF-Import offline laufen
+        globPatterns: ["**/*.{js,mjs,css,html,svg,png,webmanifest,woff2,wasm,gz}"],
         navigateFallback: `${BASE}index.html`,
         cleanupOutdatedCaches: true,
         clientsClaim: true,

@@ -1,9 +1,11 @@
-import { useRef, useState } from "react";
-import { findDuplicates, parseRecipeText, type DuplicateMatch, type RecipeDraft } from "@rezept/shared";
+import { useEffect, useRef, useState } from "react";
+import { cleanScanText, findDuplicates, parseRecipeText, type DuplicateMatch, type RecipeDraft, type SourceKind } from "@rezept/shared";
 import { useApp } from "../db/store.js";
-import { Header, toast } from "../components/index.js";
+import { BusyDialog, CropSheet, Header, Icon, toast, type CropResult } from "../components/index.js";
 import { draftToRecipe } from "../lib/draft.js";
 import { LANGS } from "../lib/format.js";
+import { isAbort, loadBitmap, readImage, type Source } from "../lib/ocr.js";
+import { readPdf } from "../lib/pdf.js";
 import { href, navigate } from "../lib/router.js";
 import { RecipeForm } from "./RecipeForm.js";
 
@@ -11,6 +13,14 @@ interface Stage {
   draft: RecipeDraft;
   duplicates: DuplicateMatch[];
   key: number;
+  /** Der Text stammt aus einer Texterkennung (Foto oder PDF-Scan) und kann Lesefehler enthalten. */
+  ocr: boolean;
+}
+
+interface Busy {
+  title: string;
+  text: string;
+  fraction: number;
 }
 
 export function ImportPage() {
@@ -19,7 +29,83 @@ export function ImportPage() {
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [stage, setStage] = useState<Stage | null>(null);
+  const [kind, setKind] = useState<SourceKind>("text");
+  const [ocr, setOcr] = useState(false);
+  const [notes, setNotes] = useState<{ text: string; warn: boolean }[]>([]);
+  const [busy, setBusy] = useState<Busy | null>(null);
+  const [crop, setCrop] = useState<Source | null>(null);
   const counter = useRef(0);
+  const job = useRef<AbortController | null>(null);
+
+  // Beim Verlassen der Seite ein laufendes Lesen beenden (die Texterkennung belegt viel Speicher)
+  useEffect(() => () => job.current?.abort(), []);
+
+  /** Erkannten Text unter den vorhandenen setzen (so lassen sich mehrere Seiten nacheinander einlesen). */
+  const addText = (raw: string, k: SourceKind, scanned: boolean) => {
+    const t = cleanScanText(raw);
+    if (!t) return;
+    setText((old) => (old.trim() ? `${old.replace(/\s+$/, "")}\n\n${t}` : t));
+    setKind(k);
+    setOcr((o) => o || scanned);
+  };
+
+  /** Ein Lesen mit Fortschritt und Abbrechen ausführen; Abbruch durch den Nutzer ist kein Fehler. */
+  const reading = async (title: string, fn: (signal: AbortSignal, progress: (text: string, fraction: number) => void) => Promise<void>) => {
+    const ctrl = new AbortController();
+    job.current = ctrl;
+    setBusy({ title, text: "Bitte warten …", fraction: 0 });
+    try {
+      await fn(ctrl.signal, (t, f) => setBusy({ title, text: t, fraction: f }));
+    } catch (e) {
+      if (!isAbort(e)) {
+        console.warn("Lesen fehlgeschlagen", e);
+        setNotes([{ text: "Das Lesen hat nicht funktioniert. Bitte ein anderes Foto oder den Text einfügen.", warn: true }]);
+      }
+    } finally {
+      if (job.current === ctrl) job.current = null;
+      setBusy(null);
+    }
+  };
+
+  const pickPhoto = async (file: File | undefined) => {
+    if (!file) return;
+    setNotes([]);
+    try {
+      setCrop(await loadBitmap(file));
+    } catch (e) {
+      console.warn("Bild laden fehlgeschlagen", e);
+      setNotes([{ text: "Das Bild konnte nicht geöffnet werden.", warn: true }]);
+    }
+  };
+
+  const readPhoto = async (src: Source, r: CropResult) => {
+    await reading("Foto wird gelesen …", async (signal, progress) => {
+      const res = await readImage(src, { k: r.k, crop: r.crop, signal, onProgress: progress });
+      const found = cleanScanText(res.text);
+      let n: { text: string; warn: boolean };
+      if (found.length < 20) n = { text: "Es konnte kaum Text erkannt werden. Ein schärferes, gerades Foto bei gutem Licht hilft.", warn: true };
+      else if (res.sharp < 25) n = { text: "Das Foto wirkt unscharf – bitte den erkannten Text besonders genau prüfen.", warn: true };
+      else if (res.conf < 60) n = { text: "Die Schrift war schwer zu lesen – bitte den erkannten Text besonders genau prüfen.", warn: true };
+      else n = { text: "Text aus dem Foto erkannt. Bitte unten prüfen und Lesefehler korrigieren (Zahlen, Mengen, Einheiten).", warn: false };
+      addText(found, "photo", true);
+      setNotes([n]);
+    });
+    (src as { close?: () => void }).close?.();
+  };
+
+  const pickPdf = async (file: File | undefined) => {
+    if (!file) return;
+    setNotes([]);
+    await reading("PDF wird gelesen …", async (signal, progress) => {
+      const res = await readPdf(file, { signal, onProgress: progress });
+      const n = res.notes.map((text) => ({ text, warn: true }));
+      if (res.text.trim()) {
+        addText(res.text, "pdf", res.how === "ocr");
+        n.unshift({ text: res.how === "ocr" ? "Scan erkannt, Text per Texterkennung gelesen. Bitte unten prüfen und Lesefehler korrigieren." : "Text aus dem PDF übernommen. Bitte unten prüfen.", warn: false });
+      }
+      setNotes(n);
+    });
+  };
 
   const run = () => {
     setError(null);
@@ -28,10 +114,10 @@ export function ImportPage() {
       return;
     }
     try {
-      const draft = parseRecipeText(text, { sourceKind: "text", ...(lang ? { language: lang } : {}) });
+      const draft = parseRecipeText(text, { sourceKind: kind, ...(lang ? { language: lang } : {}) });
       // Duplikate werden gegen die Sammlung auf diesem Gerät geprüft
       const duplicates = findDuplicates({ title: draft.title, ingredients: draft.ingredients, source: draft.source }, app.recipes);
-      setStage({ draft, duplicates, key: ++counter.current });
+      setStage({ draft, duplicates, key: ++counter.current, ocr });
     } catch (e) {
       setError((e as Error).message);
     }
@@ -57,11 +143,46 @@ export function ImportPage() {
 
   return (
     <div className="page">
-      <Header title="Rezept importieren" sub="Aus eingefügtem Text – du kontrollierst das Ergebnis vor dem Speichern." />
+      <Header title="Rezept importieren" sub="Aus Foto, PDF oder eingefügtem Text – du kontrollierst das Ergebnis vor dem Speichern." />
+      {busy && <BusyDialog title={busy.title} text={busy.text} fraction={busy.fraction} onCancel={() => job.current?.abort()} />}
+      {crop && (
+        <CropSheet
+          src={crop}
+          onDone={(r) => {
+            const src = crop;
+            setCrop(null);
+            if (r) void readPhoto(src, r);
+            else (src as { close?: () => void }).close?.();
+          }}
+        />
+      )}
       <section className="card">
-        <label className="label" htmlFor="imp-text">Rezepttext einfügen</label>
-        <textarea id="imp-text" rows={10} value={text} onChange={(e) => setText(e.target.value)} placeholder={"Käsekuchen\nFür 8 Portionen\n\nZutaten:\n500 g Quark\n3 Eier\n\nZubereitung:\n1. Alles verrühren …"} />
-        <p className="muted small">Rezept von einer Webseite: Seite im Browser öffnen, Titel, Zutaten und Zubereitung markieren, kopieren und hier einfügen. Die Auswertung läuft komplett auf deinem Gerät – auch offline.</p>
+        <div className="import-pick">
+          <label className="btn file-btn" data-testid="import-photo"><Icon name="camera" size={20} /> Foto einlesen
+            <input type="file" accept="image/*" hidden data-testid="import-photo-file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void pickPhoto(f); }} />
+          </label>
+          <label className="btn file-btn" data-testid="import-pdf"><Icon name="file" size={20} /> PDF einlesen
+            <input type="file" accept="application/pdf,.pdf" hidden data-testid="import-pdf-file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void pickPdf(f); }} />
+          </label>
+        </div>
+        {notes.length > 0 && (
+          <div className={`banner ${notes.some((n) => n.warn) ? "warn" : "info"}`} role="status" data-testid="import-notes">
+            <ul>{notes.map((n, i) => <li key={i}>{n.text}</li>)}</ul>
+          </div>
+        )}
+        <label className="label" htmlFor="imp-text">Rezepttext</label>
+        <textarea
+          id="imp-text"
+          rows={10}
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            if (!e.target.value.trim()) { setKind("text"); setOcr(false); }
+          }}
+          placeholder={"Käsekuchen\nFür 8 Portionen\n\nZutaten:\n500 g Quark\n3 Eier\n\nZubereitung:\n1. Alles verrühren …"}
+        />
+        <p className="muted small">Text einfügen oder ein Foto bzw. PDF einlesen: Das Foto kannst du vorher zuschneiden. Mehrere Seiten gehen nacheinander, der Text wird unten angehängt. Rezept von einer Webseite: Titel, Zutaten und Zubereitung markieren, kopieren und hier einfügen.</p>
+        <p className="muted small">Alles läuft auf deinem Gerät, nichts wird hochgeladen. Das erste Foto dauert einige Sekunden, die Texterkennung ist deutsch und liest gedruckte Schrift gut, Handschrift kaum.</p>
         <div className="field">
           <label htmlFor="imp-lang">Sprache des Rezepts</label>
           <select id="imp-lang" value={lang} onChange={(e) => setLang(e.target.value)}>
@@ -82,6 +203,11 @@ function ImportNotes({ stage }: { stage: Stage }) {
   const pct = Math.round(draft.confidence * 100);
   return (
     <>
+      {stage.ocr && (
+        <div className="banner warn" role="status" data-testid="ocr-hint">
+          Der Text stammt aus einer Texterkennung und kann Lesefehler enthalten. Prüfe besonders Mengen, Einheiten, Zahlen und Zeiten.
+        </div>
+      )}
       <div className="banner info" role="status">
         Automatisch erkannt (Sicherheit ca. {pct} %). Bitte prüfe Titel, Mengen, Einheiten und Schritte.
       </div>

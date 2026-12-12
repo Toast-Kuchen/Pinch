@@ -33,6 +33,10 @@ const P: Record<string, string> = {
   star: "M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z",
   users: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z M2.5 20a6.5 6.5 0 0 1 13 0 M16 4.5a3.5 3.5 0 0 1 0 6.5 M18 14a6 6 0 0 1 3.5 6",
   grip: "M9 6h.01 M15 6h.01 M9 12h.01 M15 12h.01 M9 18h.01 M15 18h.01",
+  rotl: "M4 8v5h5 M4.6 13A8 8 0 1 0 8 6",
+  rotr: "M20 8v5h-5 M19.4 13A8 8 0 1 1 16 6",
+  wand: "M5 19L15 9 M13 7l4 4 M17 3v3 M15.5 4.5h3 M6 5v2 M5 6h2",
+  full: "M4 9V4h5 M20 9V4h-5 M4 15v5h5 M20 15v5h-5",
 };
 
 export type IconName = keyof typeof P;

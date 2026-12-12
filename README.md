@@ -4,7 +4,7 @@ Private Rezeptsammlung als Progressive Web App (PWA): React und TypeScript, die 
 
 **Live:** https://toast-kuchen.github.io/Pinch/ (GitHub Pages, gebaut aus `main`)
 
-> **Stand (Version 2.2.0):** Pinch läuft komplett ohne Server. Alle Daten liegen auf dem Gerät. Sicherung und Abgleich zwischen Telefonen laufen über eine Datei: Beim Einlesen zeigt die App vorab, was neu ist, was sich ändert und was sich widerspricht. Als Nächstes kommen Foto- und PDF-Import (siehe „Fahrplan“).
+> **Stand (Version 2.3.0):** Pinch läuft komplett ohne Server. Alle Daten liegen auf dem Gerät. Sicherung und Abgleich zwischen Telefonen laufen über eine Datei: Beim Einlesen zeigt die App vorab, was neu ist, was sich ändert und was sich widerspricht. Rezepte lassen sich aus Text, Foto und PDF übernehmen; die Texterkennung läuft im Gerät (siehe „Fahrplan“).
 
 ## Funktionen
 
@@ -13,7 +13,7 @@ Private Rezeptsammlung als Progressive Web App (PWA): React und TypeScript, die 
 - Suche nach Name, Zutat (auch mehrere), Kategorie, Favoriten
 - Portionsumrechnung (das gespeicherte Original bleibt unverändert)
 - Einkaufsliste (zusammenführen, abhaken)
-- Rezept aus eingefügtem Text übernehmen, auch von Webseiten per Copy and paste (mit Vorschau und Duplikatwarnung)
+- Rezept aus eingefügtem Text, **Foto** oder **PDF** übernehmen (auch von Webseiten per Copy and paste): Fotos lassen sich vorher drehen und zuschneiden, die Texterkennung läuft im Gerät (deutsch, auch offline), der erkannte Text wird vor dem Auswerten geprüft; danach Vorschau mit Duplikatwarnung
 - Mehrsprachig: Original bleibt, Übersetzung (von Hand) verknüpft und umschaltbar
 - Sicherung und Abgleich per Datei: Export mit Änderungsverlauf und Löschvermerken; beim Einlesen eine Vorschau (neu, aktualisieren, beide geändert = Konflikt zum Entscheiden, in der Datei gelöscht = nachfragen). Kategorien mit gleichem Namen werden zusammengeführt. Die Einkaufsliste wird nicht abgeglichen.
 - Installierbar auf dem Home-Bildschirm, mit Update-Hinweis
@@ -41,15 +41,16 @@ Die App läuft in einem Unterordner (`/Pinch/`). Wer die App lokal öffnet, muss
 
 | Pfad | Inhalt |
 |---|---|
-| `src/` | App: `pages/`, `components/`, `db/` (PouchDB, Operationen, Konflikte, Abgleich per Datei in `transfer.ts`), `lib/` (u. a. Bilder, Bildvorschläge, Start-Diagnose), `main.tsx`, `styles.css` |
-| `src/shared/` | reine Funktionen ohne Seiteneffekte (Datenmodell, Mengen und Einheiten, Skalierung, Suche, Einkaufsliste, Duplikate, Text-Parser, schema.org, Konfliktvergleich, Versionsvergleich für den Abgleich) mit eigenen Tests; Import als `@rezept/shared` |
-| `public/` | Symbole und Favicon |
+| `src/` | App: `pages/`, `components/`, `db/` (PouchDB, Operationen, Konflikte, Abgleich per Datei in `transfer.ts`), `lib/` (u. a. Bilder, Bildvorschläge, Texterkennung `ocr.ts`, PDF `pdf.ts`, Start-Diagnose), `main.tsx`, `styles.css` |
+| `src/shared/` | reine Funktionen ohne Seiteneffekte (Datenmodell, Mengen und Einheiten, Skalierung, Suche, Einkaufsliste, Duplikate, Text-Parser, schema.org, Konfliktvergleich, Versionsvergleich für den Abgleich, Bildaufbereitung und PDF-Text) mit eigenen Tests; Import als `@rezept/shared` |
+| `public/` | Symbole und Favicon; `public/vendor/` (Texterkennung und pdf.js) wird von `scripts/vendor.mjs` aus den Paketen erzeugt und ist nicht eingecheckt |
+| `scripts/` | `vendor.mjs` kopiert Tesseract.js (Kern, Worker, deutsche Sprachdaten) und pdf.js nach `public/vendor/` (läuft vor `dev` und `build`) |
 | `test/` | Datentests der Datenbankschicht (laufen gegen PouchDB im Arbeitsspeicher, ohne Browser und Server) |
 | `CLAUDE.md` | Arbeitsregeln für Claude Code |
 
 ## Teststand
 
-Geprüft in einer Linux-Umgebung: Typprüfung, 158 Tests (105 Bibliothek, 11 Daten, 8 Konflikte zwischen zwei Datenbanken, 17 Abgleich per Datei, 6 Start, 11 Bilder), Produktions-Build und Browsertests in Chrome unter `/Pinch/` (Rezept mit Bild speichern, Import aus Text mit Duplikatwarnung, Sicherung herunterladen, alle Daten löschen, Sicherung einlesen, Bild wieder da, Service Worker, Neuladen ohne Netz, keine Anfragen an `/api` oder `/db`; Bildvorschläge mit nachgebildetem Wikimedia, Standardbild, offline; Abgleich per Datei mit zwei getrennten Geräten: neu, aktualisieren, Konflikt entscheiden und zurückspielen, Löschung nur nach Haken, alte Sicherung, kaputte Datei). Auf dem iPhone lief Version 1.0.0 als installierte App; im Safari-Tab hing der Start zunächst (dafür gibt es seit 2.0.1 eine Diagnose). **Nicht geprüft:** die echte Wikimedia-Schnittstelle, Bilder speichern und einlesen auf iOS, größere Sammlungen (Dauer und Speicher beim Erzeugen und Einlesen großer Dateien).
+Geprüft in einer Linux-Umgebung: Typprüfung, 177 Tests (124 Bibliothek, 11 Daten, 8 Konflikte zwischen zwei Datenbanken, 17 Abgleich per Datei, 6 Start, 11 Bilder), Produktions-Build und Browsertests in Chrome unter `/Pinch/` (Rezept mit Bild speichern, Import aus Text mit Duplikatwarnung, Sicherung herunterladen, alle Daten löschen, Sicherung einlesen, Bild wieder da, Service Worker, Neuladen ohne Netz, keine Anfragen an `/api` oder `/db`; Bildvorschläge mit nachgebildetem Wikimedia, Standardbild, offline; Abgleich per Datei mit zwei getrennten Geräten: neu, aktualisieren, Konflikt entscheiden und zurückspielen, Löschung nur nach Haken, alte Sicherung, kaputte Datei; Foto- und PDF-Import mit Test-Foto (schräg, mit Rand), quer liegender Seite, zweitem Foto, PDF mit Text, Scan-PDF, kaputter PDF-Datei, Abbrechen, auch offline mit Service Worker, keine Fremdanfragen). Auf dem iPhone lief Version 1.0.0 als installierte App; im Safari-Tab hing der Start zunächst (dafür gibt es seit 2.0.1 eine Diagnose). **Nicht geprüft:** die echte Wikimedia-Schnittstelle, Bilder speichern und einlesen auf iOS, Foto- und PDF-Import auf dem iPhone (Speicherbedarf, Dauer, Kamerafotos, Safari), echte Rezeptfotos (nur erfundene Testseiten mit gedruckter Schrift), größere Sammlungen (Dauer und Speicher beim Erzeugen und Einlesen großer Dateien).
 
 ## Fahrplan
 
@@ -57,5 +58,5 @@ Pinch läuft künftig ganz ohne Server. Backup und Abgleich zwischen Telefonen l
 
 1. ~~Server-Teile entfernen~~ (erledigt in 2.0.0).
 2. ~~Export und Import mit Änderungshistorie~~ (erledigt in 2.2.0).
-3. Foto- und PDF-Import direkt im Gerät (Texterkennung lokal).
+3. ~~Foto- und PDF-Import direkt im Gerät (Texterkennung lokal)~~ (erledigt in 2.3.0).
 4. Webseitenimport: heute per eingefügtem Text, den Parser mit echten Beispielen schärfen, danach weitere Wege.

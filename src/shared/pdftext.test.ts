@@ -1,0 +1,48 @@
+import { describe, expect, it } from "vitest";
+import { cleanScanText, pageText, pagesText, type TextPart } from "./pdftext.js";
+
+/** Teil mit Schriftgröße 10 an Position (x, y) */
+const t = (str: string, x: number, y: number, w = str.length * 5, h = 10): TextPart => ({ str, x, y, w, h });
+
+describe("PDF-Text aus Textteilen", () => {
+  it("ordnet Teile zu Zeilen (oben nach unten, links nach rechts), unabhängig von der Reihenfolge", () => {
+    const text = pageText([t("Quark", 60, 700), t("500 g", 10, 700), t("Eier", 60, 688), t("3", 10, 688)]);
+    expect(text).toBe("500 g Quark\n3 Eier");
+  });
+
+  it("setzt Teile ohne Lücke zusammen und fügt bei Lücke ein Leerzeichen ein", () => {
+    // „Käse“ + „kuchen“ liegen direkt nebeneinander (Wort), „Käsekuchen“ und „mit“ haben eine Lücke
+    const text = pageText([t("Käse", 10, 700, 20), t("kuchen", 30, 700, 30), t("mit", 70, 700, 15), t("Quark", 90, 700, 25)]);
+    expect(text).toBe("Käsekuchen mit Quark");
+  });
+
+  it("macht bei größerem Zeilenabstand eine Leerzeile (Absatz)", () => {
+    const text = pageText([t("Zutaten", 10, 700), t("500 g Quark", 10, 686), t("Zubereitung", 10, 650), t("Alles verrühren.", 10, 636)]);
+    expect(text).toBe("Zutaten\n500 g Quark\n\nZubereitung\nAlles verrühren.");
+  });
+
+  it("lässt leere Teile weg und fasst Leerraum zusammen", () => {
+    expect(pageText([t("  ", 10, 700), t("Mehl   und\tZucker", 10, 690)])).toBe("Mehl und Zucker");
+    expect(pageText([])).toBe("");
+  });
+
+  it("verbindet mehrere Seiten mit einer Leerzeile und überspringt leere Seiten", () => {
+    expect(pagesText([[t("Seite eins", 10, 700)], [], [t("Seite zwei", 10, 700)]])).toBe("Seite eins\n\nSeite zwei");
+  });
+});
+
+describe("Erkannten Text aufräumen", () => {
+  it("vereinheitlicht Zeilenenden und Leerraum, begrenzt Leerzeilen", () => {
+    expect(cleanScanText("Käsekuchen \r\n\r\n\r\n\r\nZutaten:  \n 500 g   Quark\n")).toBe("Käsekuchen\n\nZutaten:\n500 g Quark");
+  });
+
+  it("verbindet am Zeilenende getrennte Wörter, aber keine Aufzählungsstriche", () => {
+    expect(cleanScanText("Alles gut verrüh-\nren und Zuberei-\ntung beachten")).toBe("Alles gut verrühren und Zubereitung beachten");
+    expect(cleanScanText("Zutaten -\nEier")).toBe("Zutaten -\nEier");
+    expect(cleanScanText("Schritt 1-\n2 Eier")).toBe("Schritt 1-\n2 Eier");
+  });
+
+  it("entfernt weiche Trennstriche und macht aus Seitenumbrüchen eine Leerzeile", () => {
+    expect(cleanScanText("Scho\u00adkolade\fSeite 2")).toBe("Schokolade\n\nSeite 2");
+  });
+});

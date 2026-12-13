@@ -46,6 +46,7 @@ function renderValue(field: string, v: unknown): string {
       .map((i) => `• ${[formatQuantity(i), i.name].filter(Boolean).join(" ")}${i.note ? `, ${i.note}` : ""}`).join("\n") || "–";
   if (field === "steps" && Array.isArray(v)) return (v as { text: string }[]).map((s, i) => `${i + 1}. ${s.text}`).join("\n") || "–";
   if (field === "categoryIds" && Array.isArray(v)) return (v as string[]).map((id) => categoryName(id) || id).join(", ") || "–";
+  if ((field === "extraTags" || field === "hiddenTags") && Array.isArray(v)) return (v as string[]).join(", ") || "–";
   if ((field === "imageIds" || field === "recipeRefs") && Array.isArray(v)) return `${v.length} Eintrag/Einträge`;
   if (field === "times" && typeof v === "object") {
     const t = v as Record<string, number | null>;

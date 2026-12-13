@@ -69,7 +69,7 @@ export function App() {
     );
 
   let page: ReactNode;
-  let tab: "rezepte" | "einkauf" | "import" | "einstellungen" = "rezepte";
+  let tab: "rezepte" | "einkauf" | "neu" | "einstellungen" = "rezepte";
   const first = !getState().prefs.welcomeSeen && app.recipes.length === 0;
 
   switch (s0) {
@@ -82,13 +82,14 @@ export function App() {
       break;
     case "neu":
       page = <RecipeEdit id={null} />;
+      tab = "neu";
       break;
     case "rezept":
       page = s1 ? (s2 === "bearbeiten" ? <RecipeEdit id={s1} /> : <RecipeView id={s1} />) : <RecipeList />;
       break;
     case "import":
       page = <ImportPage />;
-      tab = "import";
+      tab = "neu";
       break;
     case "einkauf":
       page = <Shopping />;
@@ -128,7 +129,7 @@ export function App() {
         <div className="tabbar-in">
           <Tab to={href()} icon="book" label="Rezepte" active={tab === "rezepte"} />
           <Tab to={href("einkauf")} icon="cart" label="Einkauf" active={tab === "einkauf"} {...(open ? { badge: open } : {})} />
-          <Tab to={href("import")} icon="download" label="Import" active={tab === "import"} />
+          <Tab to={href("import")} icon="plus" label="Neu" active={tab === "neu"} />
           <Tab to={href("einstellungen")} icon="sliders" label="Mehr" active={tab === "einstellungen"} />
         </div>
       </nav>

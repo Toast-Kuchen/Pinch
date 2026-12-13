@@ -79,15 +79,13 @@ export function RecipeList() {
       <Header
         title="Rezepte"
         sub={total === 0 ? undefined : anyFilter ? `${results.length} von ${total}` : `${total} ${total === 1 ? "Rezept" : "Rezepte"}`}
-        actions={<a className="btn primary small-btn" href={href("neu")} data-testid="new-recipe"><Icon name="plus" size={18} /> Neu</a>}
       />
 
       {total === 0 ? (
         <Empty icon="book" title="Noch keine Rezepte">
-          <p className="muted">Lege dein erstes Rezept an oder importiere eines aus eingefügtem Text.</p>
+          <p className="muted">Schreibe dein erstes Rezept von Hand oder übernimm eines aus Foto, PDF oder Text.</p>
           <div className="row center">
-            <a className="btn primary" href={href("neu")}>Rezept anlegen</a>
-            <a className="btn" href={href("import")}>Importieren</a>
+            <a className="btn primary" href={href("import")} data-testid="empty-add">Rezept hinzufügen</a>
           </div>
         </Empty>
       ) : (

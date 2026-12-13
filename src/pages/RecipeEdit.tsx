@@ -19,14 +19,14 @@ export function RecipeEdit({ id }: { id: string | null }) {
   }
   return (
     <div className="page">
-      <Header title={id ? "Rezept bearbeiten" : "Neues Rezept"} back={id ? href("rezept", id) : href()} />
+      <Header title={id ? "Rezept bearbeiten" : "Neues Rezept"} back={id ? href("rezept", id) : href("import")} />
       <RecipeForm
         key={id ?? "new"}
         initial={existing ?? blank}
         isNew={!id}
         draftKey={id ?? "new"}
         onSaved={(r) => navigate(`/rezept/${encodeURIComponent(r._id)}`, { replace: true })}
-        onCancel={() => navigate(id ? `/rezept/${encodeURIComponent(id)}` : "/", { replace: true })}
+        onCancel={() => navigate(id ? `/rezept/${encodeURIComponent(id)}` : "/import", { replace: true })}
       />
     </div>
   );

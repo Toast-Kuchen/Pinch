@@ -239,7 +239,7 @@ export function ImportPage() {
 
   return (
     <div className="page">
-      <Header title="Rezept importieren" sub="Aus Foto, PDF oder eingefügtem Text – du kontrollierst das Ergebnis vor dem Speichern." />
+      <Header title="Rezept hinzufügen" sub="Von Hand schreiben oder aus Foto, PDF oder Text übernehmen – bei Importen kontrollierst du das Ergebnis vor dem Speichern." />
       {busy && <BusyDialog title={busy.title} text={busy.text} fraction={busy.fraction} onCancel={() => job.current?.abort()} />}
       {crop && (
         <CropSheet
@@ -253,6 +253,7 @@ export function ImportPage() {
         />
       )}
       <section className="card">
+        <a className="btn primary add-manual" href={href("neu")} data-testid="add-manual"><Icon name="edit" size={20} /> Von Hand schreiben</a>
         <div className="import-pick">
           <label className="btn file-btn" data-testid="import-photo"><Icon name="camera" size={20} /> Foto einlesen
             <input type="file" accept="image/*" hidden data-testid="import-photo-file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void pickPhoto(f); }} />
@@ -304,7 +305,6 @@ export function ImportPage() {
         </details>
         <p className="muted small">Pinch sendet nichts an die KI: Du gibst ihr den Link oder das Foto selbst. Eine KI kann Mengen oder Schritte verändern, vergleiche das Ergebnis in der Vorschau mit der Quelle.</p>
       </section>
-      <p className="muted small">Lieber von Hand? <a href={href("neu")}>Neues Rezept anlegen</a></p>
     </div>
   );
 }

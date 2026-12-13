@@ -23,4 +23,4 @@ export * from "./layout.js";
 
 /** Name der lokalen Datenbank auf dem Gerät. */
 export const DB_NAME = "rezepte";
-export const APP_VERSION = "2.7.0";
+export const APP_VERSION = "2.7.1";

@@ -4,11 +4,11 @@ Private Rezeptsammlung als Progressive Web App (PWA): React und TypeScript, die 
 
 **Live:** https://toast-kuchen.github.io/Pinch/ (GitHub Pages, gebaut aus `main`)
 
-> **Stand (Version 2.7.0):** Pinch läuft komplett ohne Server. Alle Daten liegen auf dem Gerät. Sicherung und Abgleich zwischen Telefonen laufen über eine Datei: Beim Einlesen zeigt die App vorab, was neu ist, was sich ändert und was sich widerspricht. Rezepte lassen sich aus Text, Foto und PDF übernehmen, oder als JSON (schema.org/Recipe), das eine KI aus einem Link, Foto oder PDF erzeugt (die App kopiert dafür die Anweisung auf Knopfdruck); die Texterkennung läuft im Gerät (siehe „Fahrplan“).
+> **Stand (Version 2.7.1):** Pinch läuft komplett ohne Server. Alle Daten liegen auf dem Gerät. Sicherung und Abgleich zwischen Telefonen laufen über eine Datei: Beim Einlesen zeigt die App vorab, was neu ist, was sich ändert und was sich widerspricht. Rezepte lassen sich aus Text, Foto und PDF übernehmen, oder als JSON (schema.org/Recipe), das eine KI aus einem Link, Foto oder PDF erzeugt (die App kopiert dafür die Anweisung auf Knopfdruck); die Texterkennung läuft im Gerät (siehe „Fahrplan“).
 
 ## Funktionen
 
-- Rezepte anlegen, bearbeiten, löschen; Favoriten; Schlagworte aus einem festen Set (13 Gerichtsarten wie Eis, Kuchen & Gebäck, Brot & Brötchen, Pizza & Pinsa, Auflauf, Eintopf & Suppe, Salat, Dip & Soße; dazu Schnell, Einfach, Über Nacht), die Pinch vorschlägt und die sich im Formular antippen und abwählen lassen
+- Neue Rezepte beginnen immer im Tab „Neu“ (Seite „Rezept hinzufügen“): von Hand schreiben, Foto, PDF, Text einfügen oder KI-Import; Rezepte bearbeiten, löschen; Favoriten; Schlagworte aus einem festen Set (13 Gerichtsarten wie Eis, Kuchen & Gebäck, Brot & Brötchen, Pizza & Pinsa, Auflauf, Eintopf & Suppe, Salat, Dip & Soße; dazu Schnell, Einfach, Über Nacht), die Pinch vorschlägt und die sich im Formular antippen und abwählen lassen
 - Ein Bild zu jedem Rezept: Foto aufnehmen, aus den Fotos wählen oder „Bild vorschlagen“ (frei lizenzierte Fotos von Wikimedia Commons zur Auswahl, mit Urheber und Lizenz); ohne Foto erscheint ein farbiges Standardbild
 - Suche nach Name, Zutat (auch mehrere), Schlagwort, Favoriten; Schnellfilter oben in der Liste: Schlagworte lassen sich mehrfach wählen (alle müssen passen), und die Leiste zeigt danach nur noch Schlagworte, die bei den übrigen Rezepten vorkommen
 - Portionsumrechnung (das gespeicherte Original bleibt unverändert)

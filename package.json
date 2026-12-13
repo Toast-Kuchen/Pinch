@@ -1,6 +1,6 @@
 {
   "name": "pinch",
-  "version": "2.7.0",
+  "version": "2.7.1",
   "private": true,
   "description": "Pinch – private Rezeptverwaltung als PWA, offline-first",
   "license": "UNLICENSED",

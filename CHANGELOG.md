@@ -1,5 +1,16 @@
 # Änderungsprotokoll
 
+## 2.7.1 – 13.12.2026 – Tab „Neu“: alles Neue beginnt an einer Stelle
+
+Wunsch: Der Knopf „Neu“ im Rezepte-Tab soll weg oder auf den Import verweisen, und die manuelle Eingabe soll in der Nähe des Imports liegen, damit neue Rezepte immer an einer Stelle beginnen. Entscheidung: Tab „Neu“ statt „Import“.
+
+- **Tab-Leiste:** Rezepte · Einkauf · **Neu** (Plus-Symbol) · Mehr. Der frühere Tab „Import“ heißt jetzt „Neu“ und bleibt auch im Formular „Neues Rezept“ aktiv.
+- **Seite „Rezept hinzufügen“** (früher „Rezept importieren“, Adresse `#/import` unverändert): ganz oben der große Knopf **„Von Hand schreiben“**, darunter Foto und PDF einlesen, Rezepttext, KI-Import. Der kleine Link „Lieber von Hand?“ unten entfällt.
+- **Rezepte-Tab:** Der Knopf „Neu“ oben entfällt. Bei leerer Sammlung gibt es einen Knopf „Rezept hinzufügen“ (statt „Rezept anlegen“ und „Importieren“).
+- **Zurück und Abbrechen** im neuen Formular führen zur Seite „Rezept hinzufügen“ (vorher zur Liste).
+- Keine Änderung an Daten, Import oder Suche; keine Migration.
+- Teststand: Typprüfung, 291 Tests (keine neuen), Build, Browsertests in Chrome mit der gebauten App: neu `neu-tab` (27 Prüfungen: Tab-Leiste, Leerzustand, Reihenfolge und Größe der Knöpfe, Formular und Zurück/Abbrechen, Rezept von Hand anlegen und in der Liste finden, alte Adressen, Import bis zur Vorschau, kein Überlauf, keine Fremdanfragen außer dem bekannten Wikimedia-Vorschlag nach dem Speichern), dazu alle bisherigen Suiten (287 Prüfungen in 14 Suiten; als Bereitschaftsmarker dient jetzt die Überschrift „Rezepte“ statt des früheren Knopfs). **Nicht geprüft:** iPhone/Safari.
+
 ## 2.7.0 – 13.12.2026 – Schlagworte: festes Set und Schnellfilter in der Leiste
 
 Wunsch: Die Schlagworte waren inflationär (zu viele, „zufällig“ berechnet). Die meisten Begriffe sollen über die Suche gefunden werden. Verlangt waren ein festes Set passend zu dem, was oft gekocht und gebacken wird, die Schlagworte wieder oben in der Leiste als Schnellfilter statt in einem aufklappbaren Bereich, Mehrfachauswahl, und danach nur noch Schlagworte, die bei den übrigen Rezepten vorkommen.

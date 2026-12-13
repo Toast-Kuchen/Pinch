@@ -316,6 +316,7 @@ div.recipe-ph { display: flex; align-items: center; justify-content: center; ove
 .ai-card details { margin-top: 10px; }
 .ai-card details summary { cursor: pointer; padding: 8px 0; min-height: 44px; display: flex; align-items: center; }
 .ai-card textarea { font-size: .8rem; line-height: 1.35; }
+.add-manual { display: flex; width: 100%; margin: 4px 0 8px; }
 .import-pick { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
 .import-pick .btn { flex: 1 1 160px; }
 .import-pick .btn svg, .crop-tools .btn svg, .crop-foot .btn svg { flex: none; }

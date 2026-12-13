@@ -10,6 +10,7 @@ import { fmtDateTime, fmtMinutes, langName } from "../lib/format.js";
 import { takeImageOffer } from "../lib/imagePrompt.js";
 import { imageUrl, prepareImage } from "../lib/images.js";
 import { recipeAsText } from "../lib/recipeText.js";
+import { printRecipe, sharePdf } from "../lib/print.js";
 import { href, navigate } from "../lib/router.js";
 import { ImageAddButtons, ImagePickerSheet } from "./ImagePicker.js";
 import { showTag } from "./RecipeList.js";
@@ -122,6 +123,15 @@ export function RecipeView({ id }: { id: string }) {
     }
   };
 
+  const print = async (pdf: boolean) => {
+    try {
+      const res = await (pdf ? sharePdf : printRecipe)(recipe, target, tr);
+      if (res === "downloaded") toast("PDF heruntergeladen.", "ok");
+    } catch (e) {
+      toast(`Drucken nicht möglich: ${(e as Error).message}`, "error");
+    }
+  };
+
   const remove = async () => {
     const ok = await confirmDialog(`„${recipe.title}“ wird von diesem Gerät gelöscht.\n\nDas lässt sich nur über eine Sicherungsdatei zurückholen.`, {
       title: "Rezept löschen?", confirmLabel: "Löschen", danger: true,
@@ -167,7 +177,8 @@ export function RecipeView({ id }: { id: string }) {
       {menu && (
         <div className="menu" role="menu" onClick={() => setMenu(false)}>
           <button role="menuitem" onClick={() => void share()}><Icon name="share" size={18} /> Teilen / Kopieren</button>
-          <button role="menuitem" onClick={() => window.print()}><Icon name="file" size={18} /> Drucken</button>
+          <button role="menuitem" onClick={() => void print(false)} data-testid="print"><Icon name="file" size={18} /> Drucken</button>
+          <button role="menuitem" onClick={() => void print(true)} data-testid="print-pdf"><Icon name="file" size={18} /> Als PDF teilen</button>
           <button role="menuitem" onClick={() => void duplicate()}><Icon name="plus" size={18} /> Kopie anlegen</button>
           <button role="menuitem" className="danger-text" onClick={() => void remove()}><Icon name="trash" size={18} /> Löschen</button>
         </div>
@@ -243,7 +254,12 @@ export function RecipeView({ id }: { id: string }) {
             const t = tr?.ingredients.find((i) => i.id === s.source.id);
             const name = t?.name || s.source.name;
             const note = t ? t.note : s.source.note;
-            const head = s.source.group !== lastGroup && s.source.group ? <li className="group" key={`g-${s.source.id}`}>{tr?.groups?.[s.source.group] || s.source.group}</li> : null;
+            const head = s.source.group !== lastGroup && s.source.group
+              ? <li className="group" key={`g-${s.source.id}`}>{tr?.groups?.[s.source.group] || s.source.group}</li>
+              : !s.source.group && lastGroup
+                // Eintrag ohne Abschnitt nach einem Abschnitt: sichtbar abtrennen, damit er nicht zum vorigen Abschnitt zu gehören scheint
+                ? <li className="group-end" key={`e-${s.source.id}`} aria-hidden="true" data-testid="group-end" />
+                : null;
             lastGroup = s.source.group;
             return (
               <FragmentLi key={s.source.id} head={head}>
@@ -271,7 +287,12 @@ export function RecipeView({ id }: { id: string }) {
             let g: string | undefined;
             return recipe.steps.map((s, i) => {
               const text = tr?.steps.find((x) => x.id === s.id)?.text || s.text;
-              const head = s.group && s.group !== g ? <li className="group" key={`g-${s.id}`} value={0}>{tr?.groups?.[s.group] || s.group}</li> : null;
+              const head = s.group && s.group !== g
+                ? <li className="group" key={`g-${s.id}`} value={0}>{tr?.groups?.[s.group] || s.group}</li>
+                : !s.group && g
+                  // Schritt ohne Abschnitt nach einem Abschnitt: sichtbar abtrennen (er gehört nicht mehr dazu)
+                  ? <li className="group-end" key={`e-${s.id}`} value={0} aria-hidden="true" data-testid="group-end" />
+                  : null;
               g = s.group;
               const done = doneSteps.has(s.id);
               return (

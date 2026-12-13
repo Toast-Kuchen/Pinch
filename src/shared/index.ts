@@ -22,7 +22,9 @@ export * from "./mymemory.js";
 export * from "./imgprep.js";
 export * from "./pdftext.js";
 export * from "./layout.js";
+export * from "./aisles.js";
+export * from "./pdfdoc.js";
 
 /** Name der lokalen Datenbank auf dem Gerät. */
 export const DB_NAME = "rezepte";
-export const APP_VERSION = "2.9.0";
+export const APP_VERSION = "2.10.0";

@@ -12,8 +12,10 @@ export function recipeAsText(r: RecipeDoc, servings: number | null, tr: Translat
   let group: string | undefined;
   for (const s of scaled) {
     if (s.source.group !== group) {
+      // Ein Eintrag ohne Abschnitt nach einem Abschnitt bekommt eine Leerzeile, damit er nicht zum vorigen gehört
+      if (!s.source.group) lines.push("");
       group = s.source.group;
-      if (group) lines.push(`${group}:`);
+      if (group) lines.push(`${tr?.groups?.[group] || group}:`);
     }
     const t = tr?.ingredients.find((i) => i.id === s.source.id);
     const name = t?.name || s.source.name;
@@ -21,7 +23,15 @@ export function recipeAsText(r: RecipeDoc, servings: number | null, tr: Translat
     lines.push(`- ${[s.quantityText, name].filter(Boolean).join(" ")}${note ? `, ${note}` : ""}`);
   }
   lines.push("", "Zubereitung:");
-  r.steps.forEach((st, i) => lines.push(`${i + 1}. ${tr?.steps.find((x) => x.id === st.id)?.text || st.text}`));
+  let stepGroup: string | undefined;
+  r.steps.forEach((st, i) => {
+    if (st.group !== stepGroup) {
+      if (!st.group) lines.push("");
+      stepGroup = st.group;
+      if (stepGroup) lines.push(`${tr?.groups?.[stepGroup] || stepGroup}:`);
+    }
+    lines.push(`${i + 1}. ${tr?.steps.find((x) => x.id === st.id)?.text || st.text}`);
+  });
   const notes = tr ? tr.notes : r.notes;
   if (notes) lines.push("", `Notizen: ${notes}`);
   if (r.source.url) lines.push("", `Quelle: ${r.source.url}`);

@@ -16,6 +16,8 @@ export interface Prefs {
   welcomeSeen: boolean;
   /** Freiwillige E-Mail-Adresse für den Übersetzungsdienst (höheres Tageslimit); bleibt auf dem Gerät, wird nicht exportiert */
   translateEmail: string;
+  /** Eigene Zuordnung von Zutaten zu Kategorien der Einkaufsliste (Schlüssel aus `aisleKey`); gilt nur auf diesem Gerät, nicht in der Sicherungsdatei */
+  aisleMemory: Record<string, string>;
 }
 
 export interface StorageInfo {
@@ -59,7 +61,7 @@ const initial: AppState = {
   index: [],
   conflicts: [],
   storage: { persisted: null, usage: null, quota: null },
-  prefs: { welcomeSeen: false, translateEmail: "" },
+  prefs: { welcomeSeen: false, translateEmail: "", aisleMemory: {} },
   updateReady: false,
 };
 
@@ -186,12 +188,27 @@ export function refresh(): Promise<void> {
 
 // ---- Einstellungen (nur lokal, werden nicht exportiert) ----
 
+/** Liest die gemerkte Zuordnung aus den lokalen Einstellungen; Unbrauchbares wird übergangen. */
+function readAisleMemory(raw: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+      if (typeof v === "string" && k) out[k] = v;
+    }
+  }
+  return out;
+}
+
 async function readPrefs(): Promise<Prefs> {
   try {
     const d = await getLocal().get("_local/prefs");
-    return { welcomeSeen: !!d["welcomeSeen"], translateEmail: typeof d["translateEmail"] === "string" ? d["translateEmail"] : "" };
+    return {
+      welcomeSeen: !!d["welcomeSeen"],
+      translateEmail: typeof d["translateEmail"] === "string" ? d["translateEmail"] : "",
+      aisleMemory: readAisleMemory(d["aisleMemory"]),
+    };
   } catch {
-    return { welcomeSeen: false, translateEmail: "" };
+    return { welcomeSeen: false, translateEmail: "", aisleMemory: {} };
   }
 }
 

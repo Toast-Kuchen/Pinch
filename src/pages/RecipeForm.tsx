@@ -371,18 +371,18 @@ export function RecipeForm(props: RecipeFormProps) {
               {unitOptions.map((u) => <option key={u.key} value={u.key}>{u.label}</option>)}
             </select>
             <input className="in-name" aria-label={`Zutat ${n + 1}`} placeholder="Zutat" value={ing.name} onChange={(e) => setIng(ing.id, { name: e.target.value })} />
-            <div className="row-tools">
-              <IconButton icon="up" label="Nach oben" size={18} disabled={n === 0} onClick={() => set("ingredients", move(r.ingredients, n, -1))} />
-              <IconButton icon="down" label="Nach unten" size={18} disabled={n === r.ingredients.length - 1} onClick={() => set("ingredients", move(r.ingredients, n, 1))} />
-              <IconButton icon="more" label="Hinweis und Abschnitt" size={18} active={more.has(ing.id)} onClick={() => setMore((m) => { const x = new Set(m); if (x.has(ing.id)) x.delete(ing.id); else x.add(ing.id); return x; })} />
-              <IconButton icon="trash" label={`Zutat ${n + 1} entfernen`} size={18} onClick={() => set("ingredients", r.ingredients.filter((x) => x.id !== ing.id))} />
-            </div>
             {more.has(ing.id) && (
               <div className="ing-more">
                 <input aria-label={`Hinweis ${n + 1}`} placeholder="Hinweis (z. B. gesiebt)" value={ing.note ?? ""} onChange={(e) => setIng(ing.id, { note: e.target.value })} />
                 <input aria-label={`Abschnitt ${n + 1}`} placeholder="Abschnitt (z. B. Für den Teig)" value={ing.group ?? ""} onChange={(e) => setIng(ing.id, { group: e.target.value })} />
               </div>
             )}
+            <div className="row-tools">
+              <IconButton icon="up" label="Nach oben" size={18} disabled={n === 0} onClick={() => set("ingredients", move(r.ingredients, n, -1))} />
+              <IconButton icon="down" label="Nach unten" size={18} disabled={n === r.ingredients.length - 1} onClick={() => set("ingredients", move(r.ingredients, n, 1))} />
+              <IconButton icon="more" label="Hinweis und Abschnitt" size={18} active={more.has(ing.id)} onClick={() => setMore((m) => { const x = new Set(m); if (x.has(ing.id)) x.delete(ing.id); else x.add(ing.id); return x; })} />
+              <IconButton icon="trash" label={`Zutat ${n + 1} entfernen`} size={18} onClick={() => set("ingredients", r.ingredients.filter((x) => x.id !== ing.id))} />
+            </div>
           </div>
         ))}
         <button type="button" className="btn" onClick={addIngredientRow} data-testid="add-ingredient"><Icon name="plus" size={18} /> Zutat</button>
@@ -404,17 +404,17 @@ export function RecipeForm(props: RecipeFormProps) {
           <div className="step-row" key={s.id} role="group" aria-label={`Schrittzeile ${n + 1}`}>
             <span className="step-no" aria-hidden="true">{n + 1}</span>
             <textarea aria-label={`Schritt ${n + 1}`} rows={3} value={s.text} onChange={(e) => setStep(s.id, { text: e.target.value })} />
+            {stepMore.has(s.id) && (
+              <div className="step-more">
+                <input aria-label={`Abschnitt Schritt ${n + 1}`} placeholder="Abschnitt (z. B. Für den Teig)" value={s.group ?? ""} onChange={(e) => setStep(s.id, { group: e.target.value })} />
+              </div>
+            )}
             <div className="row-tools">
               <IconButton icon="up" label="Nach oben" size={18} disabled={n === 0} onClick={() => set("steps", move(r.steps, n, -1))} />
               <IconButton icon="down" label="Nach unten" size={18} disabled={n === r.steps.length - 1} onClick={() => set("steps", move(r.steps, n, 1))} />
               <IconButton icon="more" label="Abschnitt" size={18} active={stepMore.has(s.id)} onClick={() => setStepMore((m) => { const x = new Set(m); if (x.has(s.id)) x.delete(s.id); else x.add(s.id); return x; })} />
               <IconButton icon="trash" label={`Schritt ${n + 1} entfernen`} size={18} onClick={() => set("steps", r.steps.filter((x) => x.id !== s.id))} />
             </div>
-            {stepMore.has(s.id) && (
-              <div className="step-more">
-                <input aria-label={`Abschnitt Schritt ${n + 1}`} placeholder="Abschnitt (z. B. Für den Teig)" value={s.group ?? ""} onChange={(e) => setStep(s.id, { group: e.target.value })} />
-              </div>
-            )}
           </div>
         ))}
         <button type="button" className="btn" onClick={addStepRow} data-testid="add-step"><Icon name="plus" size={18} /> Schritt</button>

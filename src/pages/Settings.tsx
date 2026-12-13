@@ -32,7 +32,7 @@ export function Settings() {
   };
   const doDeleteAll = async () => {
     const ok = await confirmDialog(
-      "Alle Rezepte, Bilder, Kategorien und die Einkaufsliste werden von diesem Gerät gelöscht.\n\nDas lässt sich nicht rückgängig machen. Zurückholen kannst du nur etwas, das du vorher als Datei gesichert hast.",
+      "Alle Rezepte, Bilder, Kategorien, die Einkaufsliste und der Essensplan werden von diesem Gerät gelöscht.\n\nDas lässt sich nicht rückgängig machen. Zurückholen kannst du nur etwas, das du vorher als Datei gesichert hast.",
       { title: "Alle Daten auf diesem Gerät löschen?", confirmLabel: "Alles löschen", danger: true },
     );
     if (!ok) return;
@@ -52,7 +52,7 @@ export function Settings() {
           <button className="btn primary" disabled={!!busy} onClick={() => void doExport()} data-testid="export"><Icon name="download" size={18} /> Alles als Datei sichern</button>
           <a className="btn" href={href("abgleich")} data-testid="to-sync"><Icon name="file" size={18} /> Datei einlesen</a>
         </div>
-        <p className="muted small">Die Einkaufsliste gehört zum jeweiligen Gerät und wird nicht abgeglichen.</p>
+        <p className="muted small">Einkaufsliste und Essensplan gehören zum jeweiligen Gerät und werden nicht abgeglichen. Beide stehen in der Sicherungsdatei.</p>
       </Section>
 
       {app.conflicts.length > 0 && (

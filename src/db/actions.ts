@@ -1,5 +1,5 @@
 /** Schreibende Aktionen der Oberfläche: binden Datenbank + Gerät und aktualisieren danach sofort die Ansicht. */
-import type { CategoryDoc, ImageDoc, ImageSource, RecipeDoc, ShopDraft, ShopItemDoc, TranslationDoc } from "@rezept/shared";
+import type { CategoryDoc, ImageDoc, ImageSource, PlanDraft, PlanEntryDoc, PlanSlot, RecipeDoc, ShopDraft, ShopItemDoc, TranslationDoc } from "@rezept/shared";
 import { autoResolveIdentical, loadConflict, resolveConflict, type ConflictDetail } from "./conflicts.js";
 import * as ops from "./ops.js";
 import { getDeviceInfo, getLocal, getState, refresh } from "./store.js";
@@ -37,6 +37,12 @@ export const actions = {
   editShopItem: (id: string, patch: Partial<Pick<ShopItemDoc, "name" | "amount" | "unit" | "note">>) => done(ops.editShopItem(db(), id, patch, dev())),
   removeShopItems: (items: ShopItemDoc[]) => done(ops.removeShopItems(db(), items)),
   mergeShoppingDuplicates: () => done(ops.mergeShoppingDuplicates(db(), getState().shop, dev())),
+  addPlanEntry: (draft: PlanDraft) => done(ops.addPlanEntry(db(), draft, getState().plan, dev())),
+  editPlanEntry: (id: string, patch: { title?: string; note?: string }) => done(ops.editPlanEntry(db(), id, patch, dev())),
+  movePlanEntry: (id: string, date: string, slot: PlanSlot) => done(ops.movePlanEntry(db(), id, date, slot, getState().plan, dev())),
+  copyPlanEntry: (entry: PlanEntryDoc, date: string, slot: PlanSlot) => done(ops.copyPlanEntry(db(), entry, date, slot, getState().plan, dev())),
+  removePlanEntries: (items: PlanEntryDoc[]) => done(ops.removePlanEntries(db(), items)),
+  clearPlanRange: (from: string, to: string) => done(ops.clearPlanRange(db(), from, to, getState().plan)),
   loadConflict: (id: string) => loadConflict(db(), id),
   resolveConflict: (d: ConflictDetail, choices: Record<string, Choice>) => done(resolveConflict(db(), d, choices, dev())),
   autoResolve: () => done(autoResolveIdentical(db())),

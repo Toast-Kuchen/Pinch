@@ -8,6 +8,7 @@ export const ID_PREFIX = {
   image: "image:",
   shop: "shop:",
   translation: "translation:",
+  plan: "plan:",
 } as const;
 
 export type DocType = keyof typeof ID_PREFIX;
@@ -32,6 +33,7 @@ export const newRecipeId = (): string => ID_PREFIX.recipe + uuid();
 export const newCategoryId = (): string => ID_PREFIX.category + uuid();
 export const newImageId = (): string => ID_PREFIX.image + uuid();
 export const newShopId = (): string => ID_PREFIX.shop + uuid();
+export const newPlanId = (): string => ID_PREFIX.plan + uuid();
 /** Kurze ID für Zutaten/Schritte innerhalb eines Rezepts. */
 export const newItemId = (): string => uuid().slice(0, 8);
 

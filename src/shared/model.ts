@@ -148,7 +148,28 @@ export interface ShopItemDoc extends BaseDoc {
   sortKey: number;
 }
 
-export type AnyDoc = RecipeDoc | TranslationDoc | CategoryDoc | ImageDoc | ShopItemDoc;
+/** Mahlzeit eines Tages im Essensplan */
+export type PlanSlot = "fruehstueck" | "mittag" | "abend";
+
+/**
+ * Ein Gericht im Wochenplan (pro Telefon, wird nicht abgeglichen, nur mit der Sicherung gesichert).
+ * Entweder zeigt `recipeId` auf ein Rezept der Sammlung, oder es ist ein freies Gericht (nur `title`).
+ */
+export interface PlanEntryDoc extends BaseDoc {
+  type: "plan";
+  /** Kalendertag im Format JJJJ-MM-TT (ohne Uhrzeit, ohne Zeitzone) */
+  date: string;
+  slot: PlanSlot;
+  /** Rezept der Sammlung; fehlt bei freien Gerichten */
+  recipeId?: string;
+  /** Freier Name, oder bei einem Rezept der Titel zum Zeitpunkt des Eintragens (für den Fall, dass das Rezept später gelöscht wird) */
+  title: string;
+  note?: string;
+  /** Reihenfolge innerhalb derselben Mahlzeit */
+  sortKey: number;
+}
+
+export type AnyDoc = RecipeDoc | TranslationDoc | CategoryDoc | ImageDoc | ShopItemDoc | PlanEntryDoc;
 
 export function nowIso(): string {
   return new Date().toISOString();

@@ -13,6 +13,7 @@ import { RecipeView } from "./pages/RecipeView.js";
 import { Settings } from "./pages/Settings.js";
 import { Shopping } from "./pages/Shopping.js";
 import { Splash } from "./pages/Splash.js";
+import { Week } from "./pages/Week.js";
 import { Welcome } from "./pages/Welcome.js";
 
 function Tab({ to, icon, label, active, badge }: { to: string; icon: IconName; label: string; active: boolean; badge?: number }) {
@@ -69,7 +70,7 @@ export function App() {
     );
 
   let page: ReactNode;
-  let tab: "rezepte" | "einkauf" | "neu" | "einstellungen" = "rezepte";
+  let tab: "rezepte" | "einkauf" | "woche" | "neu" | "einstellungen" = "rezepte";
   const first = !getState().prefs.welcomeSeen && app.recipes.length === 0;
 
   switch (s0) {
@@ -94,6 +95,10 @@ export function App() {
     case "einkauf":
       page = <Shopping />;
       tab = "einkauf";
+      break;
+    case "woche":
+      page = <Week day={s1} />;
+      tab = "woche";
       break;
     case "kategorien":
       page = <Categories />;
@@ -129,6 +134,7 @@ export function App() {
         <div className="tabbar-in">
           <Tab to={href()} icon="book" label="Rezepte" active={tab === "rezepte"} />
           <Tab to={href("einkauf")} icon="cart" label="Einkauf" active={tab === "einkauf"} {...(open ? { badge: open } : {})} />
+          <Tab to={href("woche")} icon="calendar" label="Woche" active={tab === "woche"} />
           <Tab to={href("import")} icon="plus" label="Neu" active={tab === "neu"} />
           <Tab to={href("einstellungen")} icon="sliders" label="Mehr" active={tab === "einstellungen"} />
         </div>

@@ -8,7 +8,7 @@ import { href } from "../lib/router.js";
 type Phase =
   | { kind: "pick" }
   | { kind: "work"; label: string; done: number; total: number }
-  | { kind: "preview"; plan: ImportPlan; selected: Set<string>; shop: boolean }
+  | { kind: "preview"; plan: ImportPlan; selected: Set<string>; shop: boolean; mealPlan: boolean }
   | { kind: "done"; result: ApplyResult; conflicts: number };
 
 const SECTIONS: { action: UnitAction; title: string; hint: string }[] = [
@@ -38,7 +38,7 @@ export function FileSyncPage() {
       const file = parseExportFile(await f.text());
       setPhase({ kind: "work", label: "Vergleiche mit den Rezepten auf diesem Gerät …", done: 0, total: file.docs.length });
       const plan = await analyzeFile(getLocal(), file, (done, total) => setPhase({ kind: "work", label: "Vergleiche mit den Rezepten auf diesem Gerät …", done, total }));
-      setPhase({ kind: "preview", plan, selected: new Set(plan.units.filter((u) => u.checked).map((u) => u.id)), shop: false });
+      setPhase({ kind: "preview", plan, selected: new Set(plan.units.filter((u) => u.checked).map((u) => u.id)), shop: false, mealPlan: false });
     } catch (e) {
       setError((e as Error).message);
       setPhase({ kind: "pick" });
@@ -57,7 +57,7 @@ export function FileSyncPage() {
             <li>Rezepte, die hier neuer sind, bleiben unverändert.</li>
             <li>Rezepte, die auf beiden Geräten unterschiedlich geändert wurden, behältst du in beiden Fassungen und entscheidest danach.</li>
             <li>Gelöschtes wird nur nach Rückfrage gelöscht.</li>
-            <li>Die Einkaufsliste wird nicht abgeglichen.</li>
+            <li>Einkaufsliste und Essensplan werden nicht abgeglichen.</li>
           </ul>
           {phase.kind === "work" ? (
             <Spinner label={phase.total > 0 && phase.done > 0 ? `${phase.label} (${phase.done} von ${phase.total})` : phase.label} />
@@ -100,7 +100,7 @@ export function FileSyncPage() {
     );
   }
 
-  const { plan, selected, shop } = phase;
+  const { plan, selected, shop, mealPlan } = phase;
   const setSel = (next: Set<string>) => setPhase({ ...phase, selected: next });
   const toggle = (id: string) => {
     const n = new Set(selected);
@@ -121,13 +121,13 @@ export function FileSyncPage() {
   const changes = plan.units.length;
   const c = plan.categories;
   const hasCats = c.added.length + c.merged.length + c.changed.length + c.removed.length > 0;
-  const nothing = changes === 0 && !hasCats && plan.shop.add.length === 0;
-  const canApply = selected.size > 0 || hasCats || (shop && plan.shop.add.length > 0);
+  const nothing = changes === 0 && !hasCats && plan.shop.add.length === 0 && plan.mealPlan.add.length === 0;
+  const canApply = selected.size > 0 || hasCats || (shop && plan.shop.add.length > 0) || (mealPlan && plan.mealPlan.add.length > 0);
 
   const apply = async () => {
     setBusy(true);
     try {
-      const result = await applyPlan(getLocal(), plan, selected, getDeviceInfo(), { includeShop: shop });
+      const result = await applyPlan(getLocal(), plan, selected, getDeviceInfo(), { includeShop: shop, includeMealPlan: mealPlan });
       await refresh();
       const conflicts = getState().conflicts.length;
       setPhase({ kind: "done", result, conflicts });
@@ -217,6 +217,19 @@ export function FileSyncPage() {
             <label className="check">
               <input type="checkbox" checked={shop} onChange={(e) => setPhase({ ...phase, shop: e.target.checked })} data-testid="sync-shop-check" />
               <span>{plural(plan.shop.add.length, "fehlenden Eintrag", "fehlende Einträge")} der Datei trotzdem ergänzen (z. B. nach einer Wiederherstellung)</span>
+            </label>
+          )}
+        </section>
+      )}
+
+      {plan.mealPlan.inFile > 0 && (
+        <section className="card" data-testid="sync-plan">
+          <h2 className="sync-h">Essensplan</h2>
+          <p className="muted small">Der Essensplan gehört zum jeweiligen Gerät und wird nicht abgeglichen.{plan.mealPlan.add.length === 0 ? " Alle Einträge der Datei sind hier schon vorhanden." : ""}</p>
+          {plan.mealPlan.add.length > 0 && (
+            <label className="check">
+              <input type="checkbox" checked={mealPlan} onChange={(e) => setPhase({ ...phase, mealPlan: e.target.checked })} data-testid="sync-plan-check" />
+              <span>{plural(plan.mealPlan.add.length, "fehlenden Gerichte-Eintrag", "fehlende Gerichte-Einträge")} der Datei trotzdem ergänzen (z. B. nach einer Wiederherstellung)</span>
             </label>
           )}
         </section>

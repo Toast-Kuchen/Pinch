@@ -126,6 +126,8 @@ export interface ImportPlan {
   /** Kategorien, die in der Datei gelöscht wurden: werden hier nur entfernt, wenn kein Rezept sie mehr nutzt */
   removeCategories: string[];
   shop: { inFile: number; add: Raw[] };
+  /** Essensplan: gehört zum jeweiligen Gerät, es werden nur fehlende Einträge ergänzt (auf ausdrücklichen Wunsch) */
+  mealPlan: { inFile: number; add: Raw[] };
   /** Anzahl Dokumente in der Datei, die nicht verstanden wurden */
   ignored: number;
 }
@@ -173,6 +175,7 @@ export async function analyzeFile(db: DB, file: ExportFile, onProgress?: (done: 
     mergedCategories: {},
     removeCategories: [],
     shop: { inFile: 0, add: [] },
+    mealPlan: { inFile: 0, add: [] },
     ignored: 0,
   };
 
@@ -201,6 +204,7 @@ export async function analyzeFile(db: DB, file: ExportFile, onProgress?: (done: 
   for (const [id, docs] of byId) if (idType(id) === "recipe" && docs.some((d) => !d["_deleted"])) fileRecipes.add(id);
   for (const [id, docs] of byId) {
     if (idType(id) === "shop" && docs.some((d) => !d["_deleted"])) plan.shop.inFile++;
+    if (idType(id) === "plan" && docs.some((d) => !d["_deleted"])) plan.mealPlan.inFile++;
     if (idType(id) === null) plan.ignored++;
   }
 
@@ -309,6 +313,9 @@ export async function analyzeFile(db: DB, file: ExportFile, onProgress?: (done: 
       case "shop":
         if (change.action === "add") plan.shop.add.push(...docs);
         break;
+      case "plan":
+        if (change.action === "add") plan.mealPlan.add.push(...docs);
+        break;
     }
   }
   onProgress?.(candidates.length, candidates.length);
@@ -388,7 +395,7 @@ async function writeDocs(db: DB, docs: Raw[], legacy: boolean, failed: string[])
 }
 
 /** Übernimmt die angehakten Einheiten. Gelöscht wird nur, was ausdrücklich angehakt ist. */
-export async function applyPlan(db: DB, plan: ImportPlan, selected: ReadonlySet<string>, dev: DeviceInfo, opts: { includeShop?: boolean } = {}): Promise<ApplyResult> {
+export async function applyPlan(db: DB, plan: ImportPlan, selected: ReadonlySet<string>, dev: DeviceInfo, opts: { includeShop?: boolean; includeMealPlan?: boolean } = {}): Promise<ApplyResult> {
   const res: ApplyResult = { added: 0, updated: 0, conflicts: 0, restored: 0, deleted: 0, extras: 0, failed: [] };
   const docs: Raw[] = [...plan.always];
   for (const u of plan.units) {
@@ -401,6 +408,7 @@ export async function applyPlan(db: DB, plan: ImportPlan, selected: ReadonlySet<
     else if (u.action === "extra") res.extras++;
   }
   if (opts.includeShop) docs.push(...plan.shop.add);
+  if (opts.includeMealPlan) docs.push(...plan.mealPlan.add);
   await writeDocs(db, docs, plan.legacy, res.failed);
 
   // Rezepte löschen, die in der Datei gelöscht sind (samt Übersetzungen und Bildern, wie beim normalen Löschen)

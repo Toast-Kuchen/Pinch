@@ -37,6 +37,7 @@ const P: Record<string, string> = {
   rotl: "M4 8v5h5 M4.6 13A8 8 0 1 0 8 6",
   rotr: "M20 8v5h-5 M19.4 13A8 8 0 1 1 16 6",
   wand: "M5 19L15 9 M13 7l4 4 M17 3v3 M15.5 4.5h3 M6 5v2 M5 6h2",
+  calendar: "M4 6h16v14H4z M4 10h16 M8 3v4 M16 3v4 M8 14h.01 M12 14h.01 M16 14h.01 M8 17h.01 M12 17h.01",
   full: "M4 9V4h5 M20 9V4h-5 M4 15v5h5 M20 15v5h-5",
 };
 

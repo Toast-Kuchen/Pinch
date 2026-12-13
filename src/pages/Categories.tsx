@@ -17,7 +17,7 @@ export function Categories() {
     <div className="page">
       <Header title="Alte Kategorien" back={href("einstellungen")} />
       <p className="muted small" data-testid="old-categories-info">
-        Diese Kategorien stammen aus früheren Versionen. Sie bleiben erhalten und erscheinen als Schlagworte, solange sie hier stehen. Neue Kategorien lassen sich nicht mehr anlegen: Pinch vergibt Schlagworte jetzt selbst. Was du nicht mehr brauchst, kannst du hier löschen; die Rezepte bleiben dabei erhalten.
+        Diese Kategorien stammen aus früheren Versionen. Sie bleiben erhalten. Heißt eine so wie ein Schlagwort (z. B. „Dessert“ oder „Suppe“), gilt sie weiter als dieses Schlagwort; alle anderen („Süß“, „Deftig“ …) sind keine Schlagworte mehr und nur noch über die Suche zu finden. Neue Kategorien lassen sich nicht mehr anlegen: Pinch vergibt Schlagworte selbst. Was du nicht mehr brauchst, kannst du hier löschen; die Rezepte bleiben dabei erhalten.
       </p>
       {app.categories.length === 0 ? (
         <Empty icon="tag" title="Keine alten Kategorien mehr"><p className="muted">Schlagworte vergibt Pinch selbst, hier gibt es nichts zu pflegen.</p></Empty>

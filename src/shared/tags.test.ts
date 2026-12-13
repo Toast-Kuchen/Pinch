@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
-  KNOWN_TAGS, MAX_EXTRA_TAGS, MAX_TAG_LENGTH, MAX_TAGS, addTagEdit, addTagsFromText, applyTagEdits, cleanTagName, deriveTags, expandTags,
-  recipeTags, removeTagEdit, removedTags, suggestedTags, tagCounts, type TagEdits, type TagInput,
+  DISH_TAGS, FIXED_TAGS, MAX_TAGS, PROPERTY_TAGS, addTagEdit, applyTagEdits, canonicalTag, deriveTags, expandTags, facetTags, freeTags,
+  matchesTags, recipeTags, removeTagEdit, suggestedTags, toggleTagEdit, type TagEdits, type TagInput,
 } from "./tags.js";
 import type { CategoryDoc } from "./model.js";
 
+// Alle Rezepte in diesen Tests sind erfunden.
 const mk = (title: string, ings: (string | [string, string])[], steps: string[] = [], times: TagInput["times"] = {}, description = ""): TagInput => ({
   title,
   description,
@@ -12,175 +13,190 @@ const mk = (title: string, ings: (string | [string, string])[], steps: string[] 
   steps: steps.map((text) => ({ text })),
   times,
 });
+const dishOf = (title: string, ings: string[] = ["Mehl", "Wasser", "Salz"], description = ""): string[] =>
+  deriveTags(mk(title, ings, [], {}, description)).filter((t) => (DISH_TAGS as readonly string[]).includes(t));
+
+describe("Das feste Set", () => {
+  it("hat 13 Gerichtsarten und 3 Eigenschaften, ohne Doppelte", () => {
+    expect(DISH_TAGS).toHaveLength(13);
+    expect(PROPERTY_TAGS).toEqual(["Schnell", "Einfach", "Über Nacht"]);
+    expect(new Set(FIXED_TAGS).size).toBe(16);
+  });
+});
 
 describe("Gerichtsart", () => {
-  it("erkennt das letzte Glied eines Kompositums im Titel", () => {
-    expect(deriveTags(mk("Dinkel-Körner Brot", ["Dinkelmehl", "Wasser", "Salz"]))).toContain("Brot");
-    expect(deriveTags(mk("Beispiel-Vollkornbrötchen", ["Mehl", "Wasser", "Salz"]))).toContain("Brötchen");
-    expect(deriveTags(mk("Kartoffelsuppe", ["Kartoffeln", "Zwiebel", "Wasser"]))).toContain("Suppe");
-    expect(deriveTags(mk("Käsekuchen", ["Quark", "Eier", "Zucker"]))[0]).toBe("Kuchen");
-    expect(deriveTags(mk("Spaghetti Bolognese", ["Spaghetti", "Tomaten", "Zwiebel"]))).toContain("Pasta");
+  it("erkennt die Gerichtsarten, die der Nutzer kocht und backt", () => {
+    const cases: [string, string][] = [
+      ["Cremiges Joghurteis", "Eis"],
+      ["Erdbeer-Sorbet", "Eis"],
+      ["Käsekuchen", "Kuchen & Gebäck"],
+      ["Schokoladentorte", "Kuchen & Gebäck"],
+      ["Mürbe Plätzchen", "Kuchen & Gebäck"],
+      ["Hefezopf", "Kuchen & Gebäck"],
+      ["Tiramisu", "Dessert & Creme"],
+      ["Panna cotta", "Dessert & Creme"],
+      ["Götterspeise", "Dessert & Creme"],
+      ["Dinkelbrot", "Brot & Brötchen"],
+      ["Vollkornbrötchen", "Brot & Brötchen"],
+      ["Laugenbrötchen", "Brot & Brötchen"],
+      ["Pizza Margherita", "Pizza & Pinsa"],
+      ["Pinsa Romana", "Pizza & Pinsa"],
+      ["Elsässer Flammkuchen", "Pizza & Pinsa"],
+      ["Rosmarin-Focaccia", "Pizza & Pinsa"],
+      ["Zwiebelkuchen", "Herzhaftes Gebäck"],
+      ["Quiche Lorraine", "Herzhaftes Gebäck"],
+      ["Laugenbrezeln", "Herzhaftes Gebäck"],
+      ["Kartoffelgratin", "Auflauf"],
+      ["Nudelauflauf", "Auflauf"],
+      ["Tomatensuppe", "Eintopf & Suppe"],
+      ["Linseneintopf", "Eintopf & Suppe"],
+      ["Spaghetti Bolognese", "Pasta & Reis"],
+      ["Gemüse-Risotto", "Pasta & Reis"],
+      ["Rindergulasch", "Hauptgericht"],
+      ["Hähnchen-Curry", "Hauptgericht"],
+      ["Reibekuchen", "Beilage"],
+      ["Kartoffelpüree", "Beilage"],
+      ["Gurkensalat", "Salat"],
+      ["Hummus", "Dip & Soße"],
+      ["Kräuterdip", "Dip & Soße"],
+      ["Basilikum-Pesto", "Dip & Soße"],
+    ];
+    for (const [title, want] of cases) expect(dishOf(title), title).toEqual([want]);
+  });
+  it("vergibt höchstens eine Gerichtsart; bei mehreren Treffern gewinnt der höhere Vorrang", () => {
+    expect(dishOf("Linsen-Curry-Suppe-Salat")).toEqual(["Eintopf & Suppe"]);
+    expect(dishOf("Pizza-Quiche")).toEqual(["Pizza & Pinsa"]);
+  });
+  it("Pfannkuchen ist Dessert und nicht Kuchen, Milchreis nicht Reis, Reibekuchen Beilage", () => {
+    expect(dishOf("Pfannkuchen", ["Mehl", "Milch", "Eier"])).toEqual(["Dessert & Creme"]);
+    expect(dishOf("Milchreis", ["Reis", "Milch", "Zucker"])).toEqual(["Dessert & Creme"]);
+    expect(dishOf("Gebratener Reis", ["Reis", "Ei", "Möhren"])).toEqual(["Pasta & Reis"]);
+    expect(dishOf("Reibekuchen", ["Kartoffeln", "Zwiebel", "Mehl"])).toEqual(["Beilage"]);
   });
   it("nimmt den Kern vor „mit“ und nicht die Beilage", () => {
-    const t = deriveTags(mk("Pasta mit Pesto", ["Nudeln", "Basilikum", "Öl"]));
-    expect(t).toContain("Pasta");
-    expect(t).not.toContain("Soße");
-  });
-  it("Pfannkuchen ist Dessert und nicht auch Kuchen, Milchreis nicht Reisgericht, Reibekuchen Beilage", () => {
-    const pk = deriveTags(mk("Pfannkuchen", ["Mehl", "Milch", "Eier"]));
-    expect(pk).toContain("Dessert");
-    expect(pk).not.toContain("Kuchen");
-    expect(deriveTags(mk("Milchreis", ["Reis", "Milch", "Zucker"]))).toContain("Dessert");
-    expect(deriveTags(mk("Milchreis", ["Reis", "Milch", "Zucker"]))).not.toContain("Reisgericht");
-    expect(deriveTags(mk("Reibekuchen", ["Kartoffeln", "Ei", "Mehl"]))).toContain("Beilage");
-    expect(deriveTags(mk("Gemüsereis", ["Reis", "Möhren", "Erbsen"]))).toContain("Reisgericht");
-    expect(deriveTags(mk("Vanilleeis", ["Sahne", "Eigelb", "Zucker"]))).toContain("Eis");
-  });
-  it("nimmt höchstens zwei Gerichtsarten", () => {
-    const t = deriveTags(mk("Linsen-Curry-Suppe-Salat", ["Linsen", "Curry", "Wasser"]));
-    expect(t.filter((x) => ["Curry", "Suppe", "Salat"].includes(x))).toHaveLength(2);
+    expect(dishOf("Pasta mit Pesto", ["Nudeln", "Basilikum", "Öl"])).toEqual(["Pasta & Reis"]);
+    expect(dishOf("Hefeklöße mit Kirschsoße", ["Mehl", "Hefe", "Kirschen"])).toEqual(["Beilage"]);
   });
   it("greift ohne Titeltreffer auf einen Begriff zurück, der mindestens dreimal in den Schritten vorkommt", () => {
     const steps = ["Den Kuchen im Ofen backen.", "Den Kuchen abkühlen lassen.", "Den Kuchen in Stücke schneiden."];
-    expect(deriveTags(mk("Omas Geheimrezept", ["Mehl", "Zucker", "Butter"], steps))).toContain("Kuchen");
-    expect(deriveTags(mk("Omas Geheimrezept", ["Mehl", "Zucker", "Butter"], ["Den Kuchen backen.", "Den Kuchen kühlen."]))).not.toContain("Kuchen");
+    expect(deriveTags(mk("Omas Geheimrezept", ["Mehl", "Zucker", "Butter"], steps))).toContain("Kuchen & Gebäck");
+    expect(deriveTags(mk("Omas Geheimrezept", ["Mehl", "Zucker", "Butter"], ["Den Kuchen backen.", "Den Kuchen kühlen."]))).not.toContain("Kuchen & Gebäck");
   });
   it("Creme ist mit Süße ein Dessert, ohne Süße und als Buttercreme oder Crème fraîche nicht", () => {
-    const sweet = ["Zitronen", "Sahne", "Zucker", "Eier"];
-    expect(deriveTags(mk("Zitronencreme", sweet, ["Sahne schlagen.", "Alles verrühren."]))).toContain("Dessert");
-    expect(deriveTags(mk("Zitronen-Creme im Glas", sweet))).toContain("Dessert");
-    expect(deriveTags(mk("Crème brûlée", ["Sahne", "Eigelb", "Vanille"]))).toContain("Dessert");
-    expect(deriveTags(mk("Kräutercreme", ["Quark", "Kräuter", "Salz"]))).not.toContain("Dessert");
-    expect(deriveTags(mk("Buttercreme", ["Butter", "Puderzucker", "Vanillezucker"]))).not.toContain("Dessert");
-    expect(deriveTags(mk("Crème fraîche Dressing", ["Crème fraîche", "Zitrone", "Zucker"]))).not.toContain("Dessert");
-    // Eiscreme bleibt Eis (kein zweites Gerichtsart-Schlagwort durch "creme")
-    expect(deriveTags(mk("Eiscreme", ["Sahne", "Zucker", "Eigelb"]))).toEqual(expect.arrayContaining(["Eis"]));
-    expect(deriveTags(mk("Eiscreme", ["Sahne", "Zucker", "Eigelb"]))).not.toContain("Dessert");
+    expect(dishOf("Zitronencreme", ["Zitronen", "Sahne", "Zucker"])).toEqual(["Dessert & Creme"]);
+    expect(dishOf("Vanillecreme", ["Milch", "Vanille", "Stärke"])).toEqual(["Dessert & Creme"]);
+    expect(dishOf("Kräutercreme", ["Frischkäse", "Kräuter", "Salz"])).toEqual([]);
+    expect(dishOf("Buttercreme", ["Butter", "Zucker", "Vanille"])).toEqual([]);
+    expect(dishOf("Zitronen Crème fraîche", ["Crème fraîche", "Zitronen", "Zucker"])).toEqual([]);
   });
   it("kennt Nachtisch, Nachspeise und Speisen wie Quarkspeise im Titel, aber nicht Vorspeise", () => {
-    expect(deriveTags(mk("Schneller Nachtisch", ["Quark", "Obst", "Zucker"]))).toContain("Dessert");
-    expect(deriveTags(mk("Fruchtige Nachspeise", ["Quark", "Obst", "Zucker"]))).toContain("Dessert");
-    expect(deriveTags(mk("Quarkspeise", ["Quark", "Obst", "Zucker"]))).toContain("Dessert");
-    expect(deriveTags(mk("Vorspeise Tomate Mozzarella", ["Tomaten", "Mozzarella", "Basilikum"]))).not.toContain("Dessert");
+    expect(dishOf("Erdbeer-Quarkspeise", ["Quark", "Erdbeeren", "Zucker"])).toEqual(["Dessert & Creme"]);
+    expect(dishOf("Schneller Nachtisch", ["Quark", "Beeren"])).toEqual(["Dessert & Creme"]);
+    expect(dishOf("Vorspeise", ["Oliven", "Brot"])).toEqual([]);
   });
-  it("ein einzelnes Dessert/Nachtisch/Nachspeise in der Beschreibung genügt und steht vorn", () => {
-    const ing = ["Zitronen", "Sahne", "Quark", "Honig"];
-    // Der Titel allein sagt nichts ("Zitronenquark" ist kein bekanntes Muster), die Beschreibung schon.
-    expect(deriveTags(mk("Zitronenquark", ing))).not.toContain("Dessert");
-    expect(deriveTags(mk("Zitronenquark", ing, [], {}, "Ein einfaches Zitronencreme-Dessert für heiße Tage."))).toContain("Dessert");
-    expect(deriveTags(mk("Zitronenquark", ing, [], {}, "Perfekt als Nachtisch."))).toContain("Dessert");
-    expect(deriveTags(mk("Zitronenquark", ing, [], {}, "Passt zu jeder Nachspeise."))).toContain("Dessert");
-    // Auch neben einem Titeltreffer, aber dann an erster Stelle (zusammen höchstens zwei Gerichtsarten).
-    const k = deriveTags(mk("Käsekuchen", ["Quark", "Eier", "Zucker"], [], {}, "Ein cremiger Nachtisch."));
-    expect(k.slice(0, 2)).toEqual(["Dessert", "Kuchen"]);
+  it("ein einzelnes Dessert/Nachtisch/Nachspeise in der Beschreibung genügt und steht vor dem Titel", () => {
+    const ing = ["Zitronen", "Sahne", "Zucker"];
+    expect(dishOf("Zitronenquark", ing, "Ein einfaches Dessert für Gäste.")).toEqual(["Dessert & Creme"]);
+    expect(dishOf("Käsekuchen", ing, "Beliebter Nachtisch auf jedem Fest.")).toEqual(["Dessert & Creme"]);
     // Ähnliche Wörter zählen nicht, andere Gerichtsarten bleiben bei der Dreimal-Regel.
-    expect(deriveTags(mk("Zitronenquark", ing, [], {}, "Mit dem Dessertlöffel essen."))).not.toContain("Dessert");
-    expect(deriveTags(mk("Omas Geheimrezept", ["Mehl", "Zucker", "Butter"], [], {}, "Dazu passt ein frischer Salat."))).not.toContain("Salat");
+    expect(dishOf("Zitronenquark", ing, "Mit dem Dessertlöffel essen.")).toEqual([]);
+    expect(dishOf("Omas Geheimrezept", ["Mehl", "Zucker", "Butter"], "Dazu passt ein frischer Salat.")).toEqual([]);
   });
-  it("Zitronencreme-Dessert als Gesamtbild: Dessert, Einfach, vegetarisch", () => {
-    const t = deriveTags(mk("Zitronencreme", ["Zitronen", "Sahne", "Zucker", "Eier"], ["Zitronen auspressen.", "Sahne schlagen.", "Alles mischen.", "Kalt stellen."], { totalMinutes: 90 }, "Ein einfaches Zitronencreme-Dessert."));
-    expect(t).toEqual(["Dessert", "Einfach", "vegetarisch"]);
+  it("Zubereitungen, Getränke, Müsli und Marmelade bekommen keine Gerichtsart (die Suche findet sie)", () => {
+    for (const t of ["Erdbeermarmelade", "Knuspermüsli", "Eistee", "Erdbeer-Smoothie", "Rührei", "Eisbergsalat-Rest"]) {
+      expect(dishOf(t), t).not.toContain("Eis");
+    }
+    expect(dishOf("Erdbeermarmelade")).toEqual([]);
+    expect(dishOf("Knuspermüsli")).toEqual([]);
+    expect(dishOf("Erdbeer-Smoothie")).toEqual([]);
   });
-});
-
-describe("Zubereitung", () => {
-  it("erkennt Sauerteig vor dem allgemeinen Backofen", () => {
-    const t = deriveTags(mk("Roggenbrot", ["Mehl", "Roggenanstellgut", "Salz"], ["Teig 12 Stunden gehen lassen.", "Im Ofen bei 230 °C backen."]));
-    expect(t).toContain("Sauerteig");
-  });
-  it("Hefeteig nur bei Hefe als Wort, nicht bei Hefeflocken", () => {
-    expect(deriveTags(mk("Pizzateig", ["Mehl", "Hefe", "Wasser"], ["Ofen vorheizen."]))).toContain("Hefeteig");
-    expect(deriveTags(mk("Cashew-Dip", ["Cashews", "Hefeflocken", "Zitrone"], ["Alles pürieren."]))).not.toContain("Hefeteig");
-  });
-  it("erkennt Grillen, Schmoren und Thermomix; Backofen nur als Auffangwert; höchstens zwei", () => {
-    expect(deriveTags(mk("Gemüsespieße", ["Paprika", "Zucchini", "Öl"], ["Auf dem Grill garen."]))).toContain("Grillen");
-    expect(deriveTags(mk("Gulaschtopf", ["Zwiebeln", "Paprika", "Öl"], ["Im Bräter schmoren lassen."]))).toContain("Schmoren");
-    expect(deriveTags(mk("Gemüsebrei", ["Möhren", "Kartoffeln", "Wasser"], ["Im Mixtopf pürieren."]))).toContain("Thermomix");
-    const t = deriveTags(mk("Schmorbraten", ["Zwiebeln", "Möhren", "Öl"], ["Im Bräter schmoren.", "Auf dem Grill nachgaren.", "Im Ofen backen."]));
-    expect(t.filter((x) => ["Grillen", "Schmoren", "Backofen"].includes(x))).toHaveLength(2);
+  it("Eisbergsalat ist Salat, Reis und Milchreis sind kein Eis", () => {
+    expect(dishOf("Eisbergsalat mit Gurke", ["Eisbergsalat", "Gurke", "Essig"])).toEqual(["Salat"]);
+    expect(dishOf("Reis", ["Reis", "Wasser"])).not.toContain("Eis");
   });
 });
 
-describe("Aufwand", () => {
-  it("Schnell bis 30 Minuten, Über Nacht ab 8 Stunden Ruhezeit oder per Text", () => {
+describe("Eigenschaften", () => {
+  it("Schnell bis 30 Minuten", () => {
     expect(deriveTags(mk("Tomatensalat", ["Tomaten", "Öl", "Salz"], ["Mischen."], { prepMinutes: 10 }))).toContain("Schnell");
-    expect(deriveTags(mk("Teig", ["Mehl", "Wasser", "Salz"], ["Kneten."], { prepMinutes: 20, restMinutes: 600 }))).toContain("Über Nacht");
-    expect(deriveTags(mk("Teig", ["Mehl", "Wasser", "Salz"], ["Den Teig über Nacht im Kühlschrank ruhen lassen."]))).toContain("Über Nacht");
-    expect(deriveTags(mk("Teig", ["Mehl", "Wasser", "Salz"], ["Kneten."], { totalMinutes: 928 }))).toContain("Über Nacht");
+    expect(deriveTags(mk("Tomatensalat", ["Tomaten", "Öl", "Salz"], ["Mischen."], { prepMinutes: 40 }))).not.toContain("Schnell");
+    expect(deriveTags(mk("Tomatensalat", ["Tomaten", "Öl", "Salz"], ["Mischen."]))).not.toContain("Schnell"); // ohne Zeit keine Aussage
   });
-  it("Aufwendig bei sehr vielen Schritten oder Zutaten, Einfach bei wenig von beidem", () => {
-    const many = Array.from({ length: 26 }, (_, i) => `Schritt ${i + 1}`);
-    expect(deriveTags(mk("Torte", ["Mehl", "Eier", "Zucker"], many, { totalMinutes: 120 }))).toContain("Aufwendig");
-    expect(deriveTags(mk("Rührei", ["Eier", "Butter", "Salz"], ["Braten.", "Servieren."]))).toContain("Einfach");
+  it("Über Nacht ab 8 Stunden Ruhezeit oder per Text und dann allein", () => {
+    expect(deriveTags(mk("Teig", ["Mehl", "Wasser", "Salz"], ["Kneten."], { prepMinutes: 20, restMinutes: 600 }))).toEqual(["Über Nacht"]);
+    expect(deriveTags(mk("Teig", ["Mehl", "Wasser", "Salz"], ["Den Teig über Nacht im Kühlschrank ruhen lassen."]))).toEqual(["Über Nacht"]);
+    expect(deriveTags(mk("Teig", ["Mehl", "Wasser", "Salz"], ["Kneten."], { totalMinutes: 928 }))).toEqual(["Über Nacht"]);
   });
-  it("keine Aufwandsangabe ohne Anhaltspunkt", () => {
+  it("Einfach bei wenig Zutaten und Schritten, auch zusammen mit Schnell", () => {
+    expect(deriveTags(mk("Rührei", ["Eier", "Butter", "Salz"], ["Braten.", "Servieren."]))).toEqual(["Einfach"]);
+    expect(deriveTags(mk("Gurkensalat", ["Gurke", "Essig", "Öl"], ["Hobeln.", "Mischen."], { totalMinutes: 15 }))).toEqual(["Salat", "Schnell", "Einfach"]);
+    const many = Array.from({ length: 8 }, (_, i) => `Schritt ${i + 1}`);
+    expect(deriveTags(mk("Gulasch", ["Fleisch", "Zwiebeln", "Paprika"], many, { totalMinutes: 120 }))).not.toContain("Einfach");
+  });
+  it("keine Angabe ohne Anhaltspunkt, und „Aufwendig“ gibt es nicht mehr", () => {
     const t = deriveTags(mk("Eintopf", ["a", "b", "c", "d", "e", "f", "g", "h"], ["1", "2", "3", "4", "5", "6", "7", "8"]));
-    expect(t.some((x) => ["Schnell", "Einfach", "Aufwendig", "Über Nacht"].includes(x))).toBe(false);
+    expect(t.filter((x) => (PROPERTY_TAGS as readonly string[]).includes(x))).toEqual([]);
+    const many = Array.from({ length: 26 }, (_, i) => `Schritt ${i + 1}`);
+    expect(deriveTags(mk("Torte", ["Mehl", "Eier", "Zucker"], many, { totalMinutes: 120 }))).toEqual(["Kuchen & Gebäck"]);
   });
-});
-
-describe("Ernährung", () => {
-  it("vegan, vegetarisch und keine Angabe bei Fleisch oder Fisch", () => {
-    expect(deriveTags(mk("Linsensuppe", ["Rote Linsen", "Möhren", "Zwiebel", "Olivenöl"]))).toContain("vegan");
-    expect(deriveTags(mk("Linsensuppe", ["Rote Linsen", "Möhren", "Sahne"]))).toContain("vegetarisch");
-    expect(deriveTags(mk("Linsensuppe", ["Rote Linsen", "Möhren", "Honig"]))).toContain("vegetarisch");
-    const meat = deriveTags(mk("Linsensuppe", ["Rote Linsen", "Möhren", "Speck"]));
-    expect(meat).not.toContain("vegan");
-    expect(meat).not.toContain("vegetarisch");
-    expect(deriveTags(mk("Nudelpfanne", ["Nudeln", "Lachsfilet", "Zwiebel"]))).not.toContain("vegetarisch");
-    expect(deriveTags(mk("Salat", ["Salat", "Garnelen", "Öl"]))).not.toContain("vegan");
-  });
-  it("pflanzliche Milch, Erdnussbutter, Wildreis und Zitronenrinde täuschen nicht", () => {
-    expect(deriveTags(mk("Kokos-Curry", ["Kokosmilch", "Linsen", "Reis", "Curry"]))).toContain("vegan");
-    expect(deriveTags(mk("Haferdrink-Porridge", ["Haferflocken", "Hafermilch", "Zimt"]))).toContain("vegan");
-    expect(deriveTags(mk("Erdnuss-Soße", ["Erdnussbutter", "Sojasauce", "Limette"]))).toContain("vegan");
-    expect(deriveTags(mk("Wildreis-Pfanne", ["Wildreis", "Möhren", "Zwiebel"]))).toContain("vegan");
-    expect(deriveTags(mk("Zitronenkuchen", ["Mehl", "Zucker", ["Zitrone", "Rinde abgerieben"]]))).not.toContain("Fleischgericht");
-    expect(deriveTags(mk("Salsa", ["Tomaten", "Zwiebel", "Fruchtfleisch von 1 Avocado"]))).toContain("vegan");
-  });
-  it("eine Anmerkung entschärft keine tierische Zutat", () => {
-    const t = deriveTags(mk("Kuchen", [["Butter", "für den Apfelkuchen"], "Mehl", "Zucker"]));
-    expect(t).not.toContain("vegan");
-    expect(t).toContain("vegetarisch");
-    expect(deriveTags(mk("Kuchen", ["vegane Butter", "Mehl", "Zucker"]))).toContain("vegan");
-    expect(deriveTags(mk("Kuchen", ["Eiersatz", "Mehl", "Zucker"]))).toContain("vegan");
-  });
-  it("Mayonnaise gilt als Ei, Brühe ohne nähere Angabe verhindert jede Aussage", () => {
-    expect(deriveTags(mk("Dip", ["Mayonnaise", "Kräuter", "Salz"]))).not.toContain("vegan");
-    expect(deriveTags(mk("Gemüse", ["Möhren", "Brühwürfel", "Salz"]))).not.toContain("vegan");
-    expect(deriveTags(mk("Gemüse", ["Möhren", "Gemüsebrühe", "Salz"]))).toContain("vegan");
-  });
-  it("trifft keine Aussage bei weniger als drei Zutaten", () => {
-    const t = deriveTags(mk("Kleinigkeit", ["Mehl", "Wasser"]));
-    expect(t).not.toContain("vegan");
+  it("Zubereitung und Ernährung sind keine Schlagworte mehr", () => {
+    const t = deriveTags(mk("Sauerteig-Brot", ["Mehl", "Roggenanstellgut", "Hefe", "Wasser"], ["Auf dem Grill backen.", "Im Ofen nachbacken."], { restMinutes: 900 }));
+    expect(t).toEqual(["Brot & Brötchen", "Über Nacht"]);
+    const vegan = deriveTags(mk("Linsensuppe", ["Linsen", "Möhren", "Zwiebeln", "Wasser"], ["Kochen.", "Pürieren.", "Würzen."], { totalMinutes: 40 }));
+    expect(vegan).not.toContain("vegan");
+    expect(vegan).not.toContain("vegetarisch");
   });
 });
 
 describe("Zusammenbau", () => {
-  it("höchstens sechs, ohne Doppelte, ohne Datenbank", () => {
-    const t = deriveTags(mk("Sauerteig-Pizza und Salat", ["Mehl", "Roggenanstellgut", "Hefe", "Tomaten"], ["Auf dem Grill backen.", "Im Ofen nachbacken."], { restMinutes: 900 }));
+  it("höchstens drei, nur aus dem festen Set, ohne Doppelte", () => {
+    const t = deriveTags(mk("Sauerteig-Pizza und Salat", ["Mehl", "Roggenanstellgut", "Hefe", "Tomaten"], ["Auf dem Grill backen.", "Im Ofen nachbacken."], { totalMinutes: 25 }));
     expect(t.length).toBeLessThanOrEqual(MAX_TAGS);
     expect(new Set(t).size).toBe(t.length);
+    for (const x of t) expect(FIXED_TAGS).toContain(x);
   });
   it("leeres Rezept ergibt keine Schlagworte", () => {
     expect(deriveTags(mk("", []))).toEqual([]);
   });
-  it("alte Kategorien kommen zuerst und zählen als Schlagworte; gleichnamige entfallen", () => {
-    const cats = [
-      { _id: "category:1", name: "Wochenende" },
-      { _id: "category:2", name: "brot" },
-    ] as CategoryDoc[];
-    const r = { ...mk("Dinkelbrot", ["Dinkelmehl", "Wasser", "Salz"]), categoryIds: ["category:1", "category:2"] };
-    const t = recipeTags(r as never, cats);
-    expect(t.slice(0, 2)).toEqual(["Wochenende", "brot"]);
-    expect(t.filter((x) => x.toLowerCase() === "brot")).toHaveLength(1);
-    expect(recipeTags({ ...r, categoryIds: ["category:fehlt"] } as never, cats)).toContain("Brot");
+  it("Zitronencreme-Dessert als Gesamtbild: Dessert & Creme, Einfach", () => {
+    const t = deriveTags(mk("Zitronencreme", ["Zitronen", "Sahne", "Zucker", "Eier"], ["Zitronen auspressen.", "Sahne schlagen.", "Alles mischen.", "Kalt stellen."], { totalMinutes: 90 }, "Ein einfaches Zitronencreme-Dessert."));
+    expect(t).toEqual(["Dessert & Creme", "Einfach"]);
   });
-  it("vegan zählt auch als vegetarisch", () => {
-    expect(expandTags(["Suppe", "vegan"])).toEqual(["Suppe", "vegan", "vegetarisch"]);
-    const c = tagCounts([["Suppe", "vegan"], ["Kuchen", "vegetarisch"], ["Suppe"]]);
-    expect(c[0]).toEqual({ tag: "Suppe", count: 2 });
-    expect(c.find((x) => x.tag === "vegetarisch")?.count).toBe(2);
+  it("Reihenfolge ist die des festen Sets: Gerichtsart, dann Eigenschaften", () => {
+    const r = { ...mk("Gurkensalat", ["Gurke", "Essig", "Öl"], ["Hobeln.", "Mischen."], { totalMinutes: 15 }), categoryIds: [] as string[] };
+    expect(recipeTags(r as never, [])).toEqual(["Salat", "Schnell", "Einfach"]);
+  });
+});
+
+describe("Alte Namen und alte Kategorien", () => {
+  it("canonicalTag kennt Namen des Sets und alte Bezeichnungen, sonst nichts", () => {
+    expect(canonicalTag("Eintopf & Suppe")).toBe("Eintopf & Suppe");
+    expect(canonicalTag("eintopf  &  suppe")).toBe("Eintopf & Suppe");
+    expect(canonicalTag("Suppe")).toBe("Eintopf & Suppe");
+    expect(canonicalTag("dessert")).toBe("Dessert & Creme");
+    expect(canonicalTag("Brötchen")).toBe("Brot & Brötchen");
+    expect(canonicalTag("Flammkuchen")).toBe("Pizza & Pinsa");
+    expect(canonicalTag("Quiche")).toBe("Herzhaftes Gebäck");
+    expect(canonicalTag("über nacht")).toBe("Über Nacht");
+    expect(canonicalTag("Sauerteig")).toBeNull();
+    expect(canonicalTag("vegan")).toBeNull();
+    expect(canonicalTag("Familienklassiker")).toBeNull();
+  });
+  const cats = [
+    { _id: "category:1", name: "Süß" },
+    { _id: "category:2", name: "Dessert" },
+    { _id: "category:3", name: "Deftig" },
+  ] as CategoryDoc[];
+  it("eine alte Kategorie mit Namen des Sets gilt als Schlagwort und geht der berechneten Gerichtsart vor", () => {
+    const r = { ...mk("Omas Geheimrezept", ["Mehl", "Zucker", "Butter"], ["Backen."]), categoryIds: ["category:2"] };
+    expect(suggestedTags(r as never, cats)).toEqual(["Dessert & Creme", "Einfach"]);
+    const k = { ...mk("Käsekuchen", ["Quark", "Eier", "Zucker"], ["Backen."]), categoryIds: ["category:2"] };
+    expect(suggestedTags(k as never, cats)).toEqual(["Dessert & Creme", "Einfach"]); // nicht zusätzlich Kuchen & Gebäck
+  });
+  it("andere alte Kategorien sind keine Schlagworte, bleiben aber als freie Wörter für die Suche", () => {
+    const r = { ...mk("Käsekuchen", ["Quark", "Eier", "Zucker"]), categoryIds: ["category:1", "category:3", "category:fehlt"] };
+    expect(recipeTags(r as never, cats)).toEqual(["Kuchen & Gebäck"]);
+    expect(freeTags(r as never, cats)).toEqual(["Süß", "Deftig"]);
   });
 });
 
@@ -188,104 +204,136 @@ describe("Eis", () => {
   it("Joghurteis, Speiseeis, Sorbet und Eiscreme sind Eis, Reis und Milchreis nicht", () => {
     expect(deriveTags(mk("Cremiges Joghurteis", ["Joghurt", "Sahne", "Zucker"]))).toContain("Eis");
     expect(deriveTags(mk("Selbstgemachtes Speiseeis", ["Sahne", "Milch", "Zucker"]))).toContain("Eis");
-    expect(deriveTags(mk("Erdbeer-Sorbet", ["Erdbeeren", "Zucker", "Zitrone"]))).toContain("Eis");
     expect(deriveTags(mk("Eiscreme mit Schokosoße", ["Sahne", "Schokolade", "Zucker"]))).toContain("Eis");
     expect(deriveTags(mk("Milchreis", ["Reis", "Milch", "Zucker"]))).not.toContain("Eis");
     expect(deriveTags(mk("Gebratener Reis", ["Reis", "Ei", "Möhren"]))).not.toContain("Eis");
-    expect(deriveTags(mk("Eisbergsalat mit Gurke", ["Eisbergsalat", "Gurke", "Essig"]))).not.toContain("Eis");
     expect(deriveTags(mk("Eistee", ["Tee", "Zitrone", "Zucker"]))).not.toContain("Eis");
   });
-  it("Eis zählt beim Filtern und Zählen auch als Dessert", () => {
+  it("Eis zählt beim Filtern und in den Facetten auch als Dessert & Creme", () => {
     const eis = deriveTags(mk("Cremiges Joghurteis", ["Joghurt", "Sahne", "Zucker"]));
-    expect(eis).not.toContain("Dessert");
-    expect(expandTags(eis)).toContain("Dessert");
-    const counts = tagCounts([eis, deriveTags(mk("Pudding", ["Milch", "Zucker", "Stärke"]))]);
-    expect(counts.find((c) => c.tag === "Dessert")?.count).toBe(2);
-    expect(counts.find((c) => c.tag === "Eis")?.count).toBe(1);
+    expect(eis).not.toContain("Dessert & Creme");
+    expect(expandTags(eis)).toContain("Dessert & Creme");
+    expect(matchesTags(eis, ["Dessert & Creme"])).toBe(true);
+    expect(matchesTags(eis, ["Dessert"])).toBe(true); // alter Name
   });
 });
 
 describe("Eigene Eingriffe in die Schlagworte", () => {
-  // Zitronencreme-Dessert mit Beschreibung: vorgeschlagen werden Dessert, Einfach, vegetarisch.
+  // Zitronencreme-Dessert mit Beschreibung: vorgeschlagen werden Dessert & Creme und Einfach.
   const base = {
     ...mk("Zitronencreme", ["Zitronen", "Sahne", "Zucker", "Eier"], ["Zitronen auspressen.", "Sahne schlagen.", "Alles mischen.", "Kalt stellen."], { totalMinutes: 90 }, "Ein einfaches Zitronencreme-Dessert."),
     categoryIds: [] as string[],
   };
   const sug = suggestedTags(base as never);
 
-  it("ohne Eingriffe ist alles wie bisher (recipeTags = vorgeschlagen)", () => {
-    expect(sug).toEqual(["Dessert", "Einfach", "vegetarisch"]);
+  it("ohne Eingriffe ist alles wie vorgeschlagen", () => {
+    expect(sug).toEqual(["Dessert & Creme", "Einfach"]);
     expect(recipeTags(base as never)).toEqual(sug);
-    expect(recipeTags({ ...base, extraTags: [], hiddenTags: [] } as never)).toEqual(sug);
+    expect(applyTagEdits(sug, {})).toEqual(sug);
   });
   it("entfernen: ein vorgeschlagenes Schlagwort wird nur vermerkt, nichts anderes ändert sich", () => {
     const e = removeTagEdit({}, sug, "Einfach");
     expect(e).toEqual({ extraTags: undefined, hiddenTags: ["Einfach"] });
-    expect(recipeTags({ ...base, ...e } as never)).toEqual(["Dessert", "vegetarisch"]);
-    expect(removedTags(sug, e)).toEqual(["Einfach"]);
-    // Groß-/Kleinschreibung egal, zweimal entfernen vermerkt nur einmal
-    expect(removeTagEdit(e, sug, "einfach").hiddenTags).toEqual(["Einfach"]);
+    expect(applyTagEdits(sug, e)).toEqual(["Dessert & Creme"]);
   });
-  it("hinzufügen: eigene Schlagworte stehen vorn, Doppelte entfallen", () => {
-    const e = addTagEdit({}, sug, "Zitrone");
-    expect(e).toEqual({ extraTags: ["Zitrone"], hiddenTags: undefined });
-    expect(recipeTags({ ...base, ...e } as never)).toEqual(["Zitrone", "Dessert", "Einfach", "vegetarisch"]);
-    // schon vorgeschlagen (auch in anderer Schreibweise): keine Änderung
-    expect(addTagEdit({}, sug, "dessert")).toEqual({ extraTags: undefined, hiddenTags: undefined });
-    expect(addTagEdit(e, sug, "ZITRONE").extraTags).toEqual(["Zitrone"]);
+  it("hinzufügen: ein Schlagwort des Sets kommt dazu, in der Reihenfolge des Sets, Doppelte entfallen", () => {
+    const e = addTagEdit({}, sug, "Eis");
+    expect(e).toEqual({ extraTags: ["Eis"], hiddenTags: undefined });
+    expect(applyTagEdits(sug, e)).toEqual(["Eis", "Dessert & Creme", "Einfach"]);
+    expect(addTagEdit(e, sug, "Eis")).toEqual(e);
+    expect(addTagEdit({}, sug, "Einfach")).toEqual({ extraTags: undefined, hiddenTags: undefined }); // schon vorhanden
+  });
+  it("Namen außerhalb des Sets werden nicht mehr aufgenommen", () => {
+    expect(addTagEdit({}, sug, "Familienklassiker")).toEqual({ extraTags: undefined, hiddenTags: undefined });
+    expect(addTagEdit({}, sug, "Sauerteig")).toEqual({ extraTags: undefined, hiddenTags: undefined });
   });
   it("zurückholen: ein entferntes Schlagwort kommt zurück und ist nicht doppelt ergänzt", () => {
-    const hidden = removeTagEdit({}, sug, "Dessert");
-    const back = addTagEdit(hidden, sug, "Dessert");
+    const removed = removeTagEdit({}, sug, "Einfach");
+    const back = addTagEdit(removed, sug, "Einfach");
     expect(back).toEqual({ extraTags: undefined, hiddenTags: undefined });
-    expect(recipeTags({ ...base, ...back } as never)).toEqual(sug);
+    expect(applyTagEdits(sug, back)).toEqual(sug);
   });
-  it("ein eigenes Schlagwort entfernen streicht es; entfernt man ein Wort, das beides ist, bleibt es weg", () => {
-    const mine = addTagEdit({}, sug, "Zitrone");
-    expect(removeTagEdit(mine, sug, "Zitrone")).toEqual({ extraTags: undefined, hiddenTags: undefined });
-    const both: TagEdits = { extraTags: ["Dessert"] };
-    const gone = removeTagEdit(both, sug, "Dessert");
-    expect(gone.extraTags).toBeUndefined();
-    expect(recipeTags({ ...base, ...gone } as never)).not.toContain("Dessert");
+  it("ein eigenes Schlagwort entfernen streicht es; ist es auch vorgeschlagen, bleibt es als entfernt vermerkt", () => {
+    const withEis = addTagEdit({}, sug, "Eis");
+    expect(removeTagEdit(withEis, sug, "Eis")).toEqual({ extraTags: undefined, hiddenTags: undefined });
+    const both: TagEdits = { extraTags: ["Einfach"] };
+    expect(removeTagEdit(both, sug, "Einfach")).toEqual({ extraTags: undefined, hiddenTags: ["Einfach"] });
   });
-  it("ein entfernter Vorschlag, den die Automatik gerade nicht mehr nennt, kann als eigenes wieder ergänzt werden", () => {
-    // „Einfach“ war entfernt; später ändert sich das Rezept so, dass es nicht mehr vorgeschlagen wird.
-    const stale: TagEdits = { hiddenTags: ["Einfach"] };
-    const sugNow = ["Dessert", "vegetarisch"];
-    expect(removedTags(sugNow, stale)).toEqual([]);
-    const e = addTagEdit(stale, sugNow, "Einfach");
-    expect(e).toEqual({ extraTags: ["Einfach"], hiddenTags: undefined });
-    expect(applyTagEdits(sugNow, e)).toEqual(["Einfach", "Dessert", "vegetarisch"]);
+  it("alte Namen in den Eingriffen gelten für das neue Set (hiddenTags „Dessert“ verbirgt „Dessert & Creme“)", () => {
+    expect(applyTagEdits(sug, { hiddenTags: ["Dessert"] })).toEqual(["Einfach"]);
+    expect(applyTagEdits(sug, { extraTags: ["Suppe"] })).toEqual(["Dessert & Creme", "Eintopf & Suppe", "Einfach"]);
+    // Zurückholen eines mit altem Namen verborgenen Schlagworts
+    expect(addTagEdit({ hiddenTags: ["Dessert"] }, sug, "Dessert & Creme")).toEqual({ extraTags: undefined, hiddenTags: undefined });
+  });
+  it("freie Wörter (frühere eigene Schlagworte) sind kein Schlagwort, bleiben aber erhalten und auffindbar", () => {
+    const r = { ...base, extraTags: ["Familienklassiker", "Eis"] };
+    expect(recipeTags(r as never)).toEqual(["Eis", "Dessert & Creme", "Einfach"]);
+    expect(freeTags(r as never)).toEqual(["Familienklassiker"]);
+    // Entfernen eines freien Worts: gestrichen
+    expect(removeTagEdit({ extraTags: ["Familienklassiker", "Eis"] }, sug, "Familienklassiker")).toEqual({ extraTags: ["Eis"], hiddenTags: undefined });
   });
   it("die Eingriffe bleiben, wenn sich das Rezept ändert; neue Vorschläge kommen trotzdem dazu", () => {
-    const e = addTagEdit(removeTagEdit({}, sug, "Dessert"), sug, "Zitrone");
-    const änderung = { ...base, title: "Zitronenkuchen", ...e };
-    const t = recipeTags(änderung as never);
-    expect(t[0]).toBe("Zitrone");
-    expect(t).toContain("Kuchen"); // neu aus dem Titel
-    expect(t).not.toContain("Dessert"); // bleibt entfernt
+    const edits = removeTagEdit({}, sug, "Einfach");
+    const changed = { ...base, title: "Zitronencreme mit Eis", ...edits };
+    // Titel „… mit Eis“: der Kern vor „mit“ bleibt die Creme; „Einfach“ bleibt entfernt
+    expect(recipeTags(changed as never)).toEqual(["Dessert & Creme"]);
+    const withSteps = { ...changed, steps: Array.from({ length: 30 }, (_, i) => ({ text: `Schritt ${i}` })), times: { totalMinutes: 20 } };
+    expect(recipeTags(withSteps as never)).toEqual(["Dessert & Creme", "Schnell"]);
   });
-  it("Texteingabe: mehrere mit Komma, bereinigt, bekannte Schreibweise, Obergrenzen", () => {
-    expect(cleanTagName("  #  familien   klassiker ")).toBe("familien klassiker");
-    expect(cleanTagName("dessert", KNOWN_TAGS)).toBe("Dessert");
-    expect(cleanTagName("x".repeat(80)).length).toBe(MAX_TAG_LENGTH);
-    expect(cleanTagName(" # ")).toBe("");
-    const e = addTagsFromText({}, sug, " Zitrone, Sommer ;; dessert , #Gäste ", KNOWN_TAGS);
-    expect(e.extraTags).toEqual(["Zitrone", "Sommer", "Gäste"]);
-    const many = addTagsFromText({}, sug, Array.from({ length: 30 }, (_, i) => `Wort${i}`).join(","));
-    expect(many.extraTags).toHaveLength(MAX_EXTRA_TAGS);
+  it("toggleTagEdit schaltet um: gesetzte entfernen, fehlende hinzufügen", () => {
+    const off = toggleTagEdit({}, sug, sug, "Einfach");
+    expect(applyTagEdits(sug, off)).toEqual(["Dessert & Creme"]);
+    const on = toggleTagEdit(off, sug, ["Dessert & Creme"], "Einfach");
+    expect(on).toEqual({ extraTags: undefined, hiddenTags: undefined });
+    const other = toggleTagEdit({}, sug, sug, "Salat");
+    expect(applyTagEdits(sug, other)).toEqual(["Dessert & Creme", "Salat", "Einfach"].sort((a, b) => FIXED_TAGS.indexOf(a) - FIXED_TAGS.indexOf(b)));
   });
-  it("alte Kategorien lassen sich ebenfalls entfernen", () => {
-    const cats = [{ _id: "category:1", name: "Wochenende" }] as CategoryDoc[];
-    const r = { ...base, categoryIds: ["category:1"] };
-    const s2 = suggestedTags(r as never, cats);
-    expect(s2[0]).toBe("Wochenende");
-    const e = removeTagEdit({}, s2, "Wochenende");
-    expect(recipeTags({ ...r, ...e } as never, cats)).not.toContain("Wochenende");
+});
+
+describe("Schnellfilter mit Facetten", () => {
+  // Vier erfundene Rezepte: Zitronencreme, Joghurteis, Gurkensalat, Nudelauflauf.
+  const lists = [
+    ["Dessert & Creme", "Einfach"],
+    ["Eis", "Über Nacht"],
+    ["Salat", "Schnell", "Einfach"],
+    ["Auflauf"],
+  ];
+  it("ohne Auswahl: alle vorkommenden Schlagworte in der Reihenfolge des festen Sets, mit Anzahl (Eis zählt zu Dessert & Creme)", () => {
+    expect(facetTags(lists, [])).toEqual([
+      { tag: "Eis", count: 1, selected: false },
+      { tag: "Dessert & Creme", count: 2, selected: false },
+      { tag: "Auflauf", count: 1, selected: false },
+      { tag: "Salat", count: 1, selected: false },
+      { tag: "Schnell", count: 1, selected: false },
+      { tag: "Einfach", count: 2, selected: false },
+      { tag: "Über Nacht", count: 1, selected: false },
+    ]);
   });
-  it("Zählung und Folgerung: ein eigenes „vegan“ zählt auch als vegetarisch", () => {
-    const t = recipeTags({ ...base, extraTags: ["vegan"], hiddenTags: ["vegetarisch"] } as never);
-    expect(t).toContain("vegan");
-    expect(expandTags(t)).toContain("vegetarisch");
+  it("nach „Einfach“ bleiben nur Schlagworte der übrigen Rezepte (Zitronencreme und Gurkensalat), das Gewählte steht vorn", () => {
+    const f = facetTags(lists, ["Einfach"]);
+    expect(f.map((x) => x.tag)).toEqual(["Einfach", "Dessert & Creme", "Salat", "Schnell"]);
+    expect(f[0]).toEqual({ tag: "Einfach", count: 2, selected: true });
+    expect(f.map((x) => x.tag)).not.toContain("Auflauf");
+    expect(f.map((x) => x.tag)).not.toContain("Eis");
+  });
+  it("mehrfach gewählt: alle müssen passen, übrig bleibt, was dann noch vorkommt", () => {
+    const f = facetTags(lists, ["Einfach", "Dessert & Creme"]);
+    expect(f.map((x) => x.tag)).toEqual(["Einfach", "Dessert & Creme"]);
+    expect(f.every((x) => x.selected && x.count === 1)).toBe(true);
+    expect(facetTags(lists, ["Dessert & Creme", "Einfach"]).map((x) => x.tag)).toEqual(["Dessert & Creme", "Einfach"]); // Reihenfolge des Wählens
+  });
+  it("Eis gewählt: Dessert & Creme bleibt (Folgerung), alles andere verschwindet", () => {
+    const f = facetTags(lists, ["Eis"]);
+    expect(f.map((x) => x.tag)).toEqual(["Eis", "Dessert & Creme", "Über Nacht"]);
+  });
+  it("eine Auswahl ohne Treffer bleibt sichtbar und lässt sich abwählen", () => {
+    const f = facetTags(lists, ["Auflauf", "Schnell"]);
+    expect(f).toEqual([{ tag: "Auflauf", count: 0, selected: true }, { tag: "Schnell", count: 0, selected: true }]);
+  });
+  it("matchesTags: alle gewählten, mit Folgerung und alten Namen", () => {
+    expect(matchesTags(["Salat", "Schnell"], [])).toBe(true);
+    expect(matchesTags(["Salat", "Schnell"], ["Salat", "Schnell"])).toBe(true);
+    expect(matchesTags(["Salat", "Schnell"], ["Salat", "Einfach"])).toBe(false);
+    expect(matchesTags(["Eintopf & Suppe"], ["Suppe"])).toBe(true);
   });
 });

@@ -3,9 +3,10 @@
  * Jede Funktion bekommt die Datenbank und die Geräteinfo übergeben (gut testbar, ohne Browser).
  */
 import {
-  ID_PREFIX, SCHEMA_VERSION, nowIso, newCategoryId, newImageId, newShopId, planAddToList, translationId,
-  mergeDrafts, migrateDoc, textFingerprint, validateRecipe,
-  type CategoryDoc, type ImageDoc, type ImageSource, type RecipeDoc, type ShopDraft, type ShopItemDoc, type TranslationDoc,
+  ID_PREFIX, SCHEMA_VERSION, nowIso, newCategoryId, newImageId, newPlanId, newShopId, planAddToList, translationId,
+  cleanPlanDraft, entriesInRange, isDateKey, isPlanSlot, mergeDrafts, migrateDoc, nextSortKey, textFingerprint, validateRecipe,
+  type CategoryDoc, type ImageDoc, type ImageSource, type PlanDraft, type PlanEntryDoc, type PlanSlot, type RecipeDoc, type ShopDraft, type ShopItemDoc,
+  type TranslationDoc,
 } from "@rezept/shared";
 import type { DB } from "./types.js";
 import type { DeviceInfo } from "./local.js";
@@ -48,6 +49,7 @@ export async function loadAll(db: DB) {
   const categories: CategoryDoc[] = [];
   const translations: TranslationDoc[] = [];
   const shop: ShopItemDoc[] = [];
+  const plan: PlanEntryDoc[] = [];
   const images = new Map<string, ImageDoc>();
   for (const row of res.rows) {
     const d = row.doc as Record<string, any> | undefined;
@@ -58,12 +60,14 @@ export async function loadAll(db: DB) {
       case "category": categories.push(doc); break;
       case "translation": translations.push(doc); break;
       case "shop": shop.push(doc); break;
+      case "plan": plan.push(doc); break;
       case "image": images.set(doc._id, doc); break;
     }
   }
   categories.sort((a, b) => a.name.localeCompare(b.name, "de"));
   shop.sort((a, b) => a.sortKey - b.sortKey);
-  return { recipes, categories, translations, shop, images };
+  plan.sort((a, b) => a.date.localeCompare(b.date) || a.sortKey - b.sortKey);
+  return { recipes, categories, translations, shop, plan, images };
 }
 
 export async function saveRecipe(db: DB, recipe: RecipeDoc, dev: DeviceInfo): Promise<RecipeDoc> {
@@ -283,4 +287,77 @@ export async function mergeShoppingDuplicates(db: DB, items: readonly ShopItemDo
     })) as never,
   );
   return removed;
+}
+
+// ---------------- Essensplan ----------------
+
+/** Trägt ein Gericht ein: aus der Sammlung (`recipeId` und aktueller Titel) oder frei (nur Name). */
+export async function addPlanEntry(db: DB, draft: PlanDraft, existing: readonly PlanEntryDoc[], dev: DeviceInfo): Promise<PlanEntryDoc> {
+  const c = cleanPlanDraft(draft);
+  const now = nowIso();
+  const doc: PlanEntryDoc = {
+    _id: newPlanId(),
+    type: "plan",
+    date: c.date,
+    slot: c.slot,
+    ...(c.recipeId ? { recipeId: c.recipeId } : {}),
+    title: c.title,
+    ...(c.note ? { note: c.note } : {}),
+    sortKey: nextSortKey(existing, c.date, c.slot),
+    schemaVersion: SCHEMA_VERSION,
+    createdAt: now,
+    ...meta(dev),
+  };
+  const res = await db.put(doc as never);
+  return { ...doc, _rev: res.rev };
+}
+
+/** Ändert Name (nur bei freien Gerichten) und Hinweis. Ein Rezepteintrag behält den gemerkten Titel. */
+export const editPlanEntry = (db: DB, id: string, patch: { title?: string; note?: string }, dev: DeviceInfo) =>
+  updateDoc<PlanEntryDoc>(db, id, dev, (d) => {
+    if (patch.title !== undefined && !d.recipeId) {
+      const c = cleanPlanDraft({ date: d.date, slot: d.slot, title: patch.title });
+      d.title = c.title;
+    }
+    if (patch.note !== undefined) {
+      const c = cleanPlanDraft({ date: d.date, slot: d.slot, title: d.title, note: patch.note });
+      if (c.note) d.note = c.note;
+      else delete d.note;
+    }
+  });
+
+function checkTarget(date: string, slot: PlanSlot): void {
+  if (!isDateKey(date)) throw new Error("Bitte einen gültigen Tag wählen.");
+  if (!isPlanSlot(slot)) throw new Error("Bitte eine Mahlzeit wählen.");
+}
+
+/** Verschiebt auf einen anderen Tag und/oder eine andere Mahlzeit (ans Ende dort). */
+export async function movePlanEntry(db: DB, id: string, date: string, slot: PlanSlot, existing: readonly PlanEntryDoc[], dev: DeviceInfo): Promise<PlanEntryDoc> {
+  checkTarget(date, slot);
+  const cur = existing.find((e) => e._id === id);
+  // Gleiches Ziel: nichts schreiben (keine unnötige neue Fassung)
+  if (cur && cur.date === date && cur.slot === slot) return cur;
+  return updateDoc<PlanEntryDoc>(db, id, dev, (d) => {
+    d.date = date;
+    d.slot = slot;
+    d.sortKey = nextSortKey(existing, date, slot, id);
+  });
+}
+
+/** Legt eine Kopie auf einem anderen Tag und/oder bei einer anderen Mahlzeit an. */
+export function copyPlanEntry(db: DB, entry: PlanEntryDoc, date: string, slot: PlanSlot, existing: readonly PlanEntryDoc[], dev: DeviceInfo) {
+  checkTarget(date, slot);
+  return addPlanEntry(db, { date, slot, recipeId: entry.recipeId ?? null, title: entry.title, note: entry.note ?? null }, existing, dev);
+}
+
+export async function removePlanEntries(db: DB, items: readonly PlanEntryDoc[]): Promise<void> {
+  if (!items.length) return;
+  await db.bulkDocs(items.map((i) => ({ _id: i._id, _rev: i._rev, _deleted: true })) as never);
+}
+
+/** Entfernt alle Einträge im Zeitraum (beide Grenzen eingeschlossen). Gibt die Anzahl zurück. */
+export async function clearPlanRange(db: DB, from: string, to: string, existing: readonly PlanEntryDoc[]): Promise<number> {
+  const items = entriesInRange(existing, from, to);
+  await removePlanEntries(db, items);
+  return items.length;
 }

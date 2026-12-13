@@ -1,5 +1,21 @@
 # Änderungsprotokoll
 
+## 2.9.0 – 13.12.2026 – Essensplan: Tab „Woche“
+
+Wunsch: Ein Modul für die Essensplanung der Woche. Grundfunktion: Man baut sich selbst einen Essensplan zusammen, und es müssen auch Gerichte eintragbar sein, die nicht in der Rezeptsammlung stehen.
+
+Entschieden (13.12.2026): **eigener Tab „Woche“**, **drei Mahlzeiten** (Frühstück, Mittag, Abend), Ablage **pro Telefon in der Sicherungsdatei** (wie die Einkaufsliste), Umfang **nur Plan zusammenbauen** (Einkaufsliste für die Woche kommt später, wenn gewünscht).
+
+- **Tab-Leiste:** Rezepte · Einkauf · **Woche** · Neu · Mehr (fünf Tabs, je 78 px breit auf einem 390-px-Bildschirm).
+- **Wochenansicht:** Montag bis Sonntag, je Tag Frühstück, Mittag und Abend mit Plus-Knopf. Kopf mit Kalenderwoche und Anzahl der Gerichte, Pfeile zum Blättern (Adresse `#/woche/JJJJ-MM-TT`), „Zur aktuellen Woche“. Der heutige Tag ist hervorgehoben; ohne gewählte Woche scrollt die Ansicht zum heutigen Tag.
+- **Eintragen:** „Aus meinen Rezepten“ (Suche wie in der Rezeptliste, Tipp trägt ein) oder **„Eigenes Gericht“** (Name und optional Hinweis; zuletzt eingetragene eigene Gerichte werden als Vorschlag angeboten). Mehrere Gerichte je Mahlzeit stehen in der Reihenfolge des Eintragens.
+- **Eintrag antippen:** Ein Rezept öffnet sich (Zurück führt in dieselbe Woche). Über „…“ lassen sich Hinweis (bei freien Gerichten auch der Name) ändern, der Eintrag auf einen anderen Tag oder eine andere Mahlzeit **verschieben** oder **kopieren** (Tageswahl auch in andere Wochen) und nach Rückfrage entfernen. „Woche leeren“ im Menü entfernt nur die angezeigte Woche (mit Rückfrage und Anzahl).
+- **Gelöschtes Rezept:** Der Eintrag bleibt mit dem gemerkten Namen stehen und ist als „Rezept nicht mehr vorhanden“ gekennzeichnet; wird ein Rezept umbenannt, zeigt der Plan den neuen Titel.
+- **Daten:** neuer Dokumenttyp `plan:` (ein Dokument je Gericht), kein Schemasprung. Der Tag wird als „JJJJ-MM-TT“ ohne Uhrzeit gespeichert; gerechnet wird auf dem Kalenderdatum, die Zeitumstellung verschiebt nichts. Kalenderwoche nach ISO 8601.
+- **Sicherung:** Der Plan steht in der Sicherungsdatei. Beim Einlesen wird er **nie abgeglichen**; ein eigener Abschnitt „Essensplan“ bietet nur an, **fehlende Einträge zu ergänzen** (Haken nicht vorgewählt, z. B. nach einer Wiederherstellung). Hier gelöschte Einträge kommen nicht ungefragt zurück. Texte in „Mehr“ und beim Einlesen nennen jetzt Einkaufsliste und Essensplan.
+- Konfliktansicht kennt die neuen Felder (Tag, Mahlzeit, Rezept) und den Typ „Essensplan-Eintrag“.
+- Teststand: Typprüfung, 354 Tests (30 neue: 19 für Tage, Wochen, Kalenderwoche, Zeitumstellung, Prüfung und Anzeigename, 11 Datentests für Eintragen, Ändern, Verschieben, Kopieren, Entfernen, Woche leeren, gelöschtes Rezept und die Sicherungsdatei), Build, Browsertests in Chrome mit der gebauten App: neu `woche` (64 Prüfungen: fünf Tabs, leere Woche, Eintragen aus der Sammlung und frei, Vorschlag, Blättern, Bearbeiten, Verschieben, Kopieren, Entfernen, Rezept öffnen und zurück, gelöschtes Rezept, Neuladen, Sicherung auf ein zweites Gerät mit und ohne Haken, Woche leeren, ungültiger Tag, Scrollen zum heutigen Tag) und alle bisherigen Suiten (16 Suiten, 391 Prüfungen, kein Fehler). **Nicht geprüft:** echtes iPhone und Safari (Datumsfeld, Tastatur in der Eintragen-Maske, Wischen und Scrollen in der Wochenansicht), sehr große Sammlungen in der Rezeptauswahl (die Liste zeigt höchstens 60 Treffer, den Rest über die Suche).
+
 ## 2.8.0 – 13.12.2026 – Ins Deutsche übersetzen: automatisch, auf Tippen
 
 Wunsch: Die Übersetzung ins Deutsche soll nicht mehr von Hand laufen, sondern von einem Übersetzungsdienst, sobald die App online ist, einmal und mit gespeichertem Ergebnis.

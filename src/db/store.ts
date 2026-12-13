@@ -4,7 +4,7 @@
  */
 import { useSyncExternalStore } from "react";
 import {
-  buildIndex, type CategoryDoc, type ImageDoc, type IndexEntry, type RecipeDoc, type ShopItemDoc, type TranslationDoc,
+  buildIndex, type CategoryDoc, type ImageDoc, type IndexEntry, type PlanEntryDoc, type RecipeDoc, type ShopItemDoc, type TranslationDoc,
 } from "@rezept/shared";
 import { autoResolveIdentical, findConflicts } from "./conflicts.js";
 import { getDevice, openLocalDb, setDeviceName, type DeviceInfo } from "./local.js";
@@ -34,6 +34,8 @@ export interface AppState {
   categories: CategoryDoc[];
   translations: TranslationDoc[];
   shop: ShopItemDoc[];
+  /** Essensplan (pro Telefon, wird nicht abgeglichen) */
+  plan: PlanEntryDoc[];
   images: Map<string, ImageDoc>;
   index: IndexEntry[];
   conflicts: ConflictInfo[];
@@ -52,6 +54,7 @@ const initial: AppState = {
   categories: [],
   translations: [],
   shop: [],
+  plan: [],
   images: new Map(),
   index: [],
   conflicts: [],
@@ -168,6 +171,7 @@ export function refresh(): Promise<void> {
           categories: all.categories,
           translations: all.translations,
           shop: all.shop,
+          plan: all.plan,
           images: all.images,
           index: buildIndex(all.recipes, all.categories, all.translations),
           conflicts,

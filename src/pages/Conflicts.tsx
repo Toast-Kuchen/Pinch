@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
-import { fieldLabel, formatQuantity, type Choice } from "@rezept/shared";
+import { fieldLabel, formatDayFull, formatQuantity, isDateKey, isPlanSlot, slotLabel, type Choice } from "@rezept/shared";
 import { actions } from "../db/actions.js";
 import type { ConflictDetail } from "../db/conflicts.js";
-import { categoryName, useApp } from "../db/store.js";
+import { categoryName, recipeById, useApp } from "../db/store.js";
 import { Empty, Header, Icon, Spinner, toast } from "../components/index.js";
 import { fmtDateTime } from "../lib/format.js";
 import { href, navigate } from "../lib/router.js";
 
-const TYPE_LABEL: Record<string, string> = { recipe: "Rezept", translation: "Übersetzung", category: "Kategorie", shop: "Einkaufseintrag", image: "Bild" };
+const TYPE_LABEL: Record<string, string> = { recipe: "Rezept", translation: "Übersetzung", category: "Kategorie", shop: "Einkaufseintrag", plan: "Essensplan-Eintrag", image: "Bild" };
 
 export function ConflictList() {
   const app = useApp();
@@ -57,6 +57,9 @@ function renderValue(field: string, v: unknown): string {
     const s = v as { kind?: string; url?: string; title?: string; author?: string };
     return [s.url, s.title, s.author, s.kind && s.kind !== "manual" ? `(${s.kind})` : ""].filter(Boolean).join(" · ") || "–";
   }
+  if (field === "slot" && isPlanSlot(v)) return slotLabel(v);
+  if (field === "date" && isDateKey(v)) return formatDayFull(v);
+  if (field === "recipeId" && typeof v === "string") return recipeById(v)?.title ?? "Rezept nicht mehr vorhanden";
   if (typeof v === "string" || typeof v === "number") return String(v);
   return JSON.stringify(v, null, 1);
 }

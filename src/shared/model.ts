@@ -98,6 +98,8 @@ export interface TranslationDoc extends BaseDoc {
   ingredients: TranslationIngredient[];
   steps: { id: string; text: string }[];
   notes: string;
+  /** Übersetzte Abschnittsnamen (Original → Übersetzung), z. B. „For the dough“ → „Für den Teig“; fehlt bei älteren Übersetzungen */
+  groups?: Record<string, string>;
   /** true = maschinell erzeugt und seither nicht von Hand bearbeitet */
   auto: boolean;
   provider?: string;

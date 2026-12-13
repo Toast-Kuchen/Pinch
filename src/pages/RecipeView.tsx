@@ -13,6 +13,7 @@ import { recipeAsText } from "../lib/recipeText.js";
 import { href, navigate } from "../lib/router.js";
 import { ImageAddButtons, ImagePickerSheet } from "./ImagePicker.js";
 import { showTag } from "./RecipeList.js";
+import { TranslateSheet } from "./TranslateSheet.js";
 import { TranslationEditor } from "./TranslationEditor.js";
 
 function useWakeLock(on: boolean): void {
@@ -242,7 +243,7 @@ export function RecipeView({ id }: { id: string }) {
             const t = tr?.ingredients.find((i) => i.id === s.source.id);
             const name = t?.name || s.source.name;
             const note = t ? t.note : s.source.note;
-            const head = s.source.group !== lastGroup && s.source.group ? <li className="group" key={`g-${s.source.id}`}>{s.source.group}</li> : null;
+            const head = s.source.group !== lastGroup && s.source.group ? <li className="group" key={`g-${s.source.id}`}>{tr?.groups?.[s.source.group] || s.source.group}</li> : null;
             lastGroup = s.source.group;
             return (
               <FragmentLi key={s.source.id} head={head}>
@@ -270,7 +271,7 @@ export function RecipeView({ id }: { id: string }) {
             let g: string | undefined;
             return recipe.steps.map((s, i) => {
               const text = tr?.steps.find((x) => x.id === s.id)?.text || s.text;
-              const head = s.group && s.group !== g ? <li className="group" key={`g-${s.id}`} value={0}>{s.group}</li> : null;
+              const head = s.group && s.group !== g ? <li className="group" key={`g-${s.id}`} value={0}>{tr?.groups?.[s.group] || s.group}</li> : null;
               g = s.group;
               const done = doneSteps.has(s.id);
               return (
@@ -312,7 +313,7 @@ export function RecipeView({ id }: { id: string }) {
       </section>
 
       {shopSheet && <ShopSheet recipe={recipe} scaled={scaled} tr={tr} onClose={() => setShopSheet(false)} />}
-      {trSheet === "create" && <TranslateSheet recipe={recipe} onClose={() => setTrSheet(null)} onCreated={(t) => { setTrSheet("edit"); setView("de"); void t; }} />}
+      {trSheet === "create" && <TranslateSheet recipe={recipe} onClose={() => setTrSheet(null)} onCreated={(_t, how) => { setTrSheet(how === "manual" ? "edit" : null); setView("de"); }} />}
       {trSheet === "edit" && german && <TranslationEditor recipe={recipe} translation={german} onClose={() => setTrSheet(null)} />}
       {lightbox && <Lightbox id={lightbox} onClose={() => setLightbox(null)} />}
       {pickOpen && <ImagePickerSheet title={recipe.title} onAdd={attachImage} onClose={() => setPickOpen(false)} />}
@@ -387,37 +388,6 @@ function ShopSheet({ recipe, scaled, tr, onClose }: { recipe: RecipeDoc; scaled:
       <div className="row end">
         <button className="btn" onClick={onClose}>Abbrechen</button>
         <button className="btn primary" disabled={busy} onClick={() => void submit()} data-testid="shop-confirm">{sel.size} Zutaten übernehmen</button>
-      </div>
-    </Sheet>
-  );
-}
-
-function TranslateSheet({ recipe, onClose, onCreated }: { recipe: RecipeDoc; onClose: () => void; onCreated: (t: TranslationDoc) => void }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const create = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const t = actions.newTranslation(recipe, "de");
-      const saved = await actions.saveTranslation(t);
-      toast("Vorlage angelegt – bitte übersetzen.", "ok");
-      onCreated(saved);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Sheet title="Ins Deutsche übersetzen" onClose={onClose}>
-      <p>Die Übersetzung wird <strong>zusätzlich</strong> zum Original gespeichert. Das Original bleibt unverändert und jederzeit umschaltbar.</p>
-      <p className="muted">Du übersetzt von Hand: Die App legt eine Vorlage mit dem Originaltext an, die du Zeile für Zeile ersetzt.</p>
-      {error && <p className="error-text" role="alert">{error}</p>}
-      <div className="col">
-        <button className="btn primary" disabled={busy} onClick={() => void create()}>Vorlage aus Original anlegen</button>
       </div>
     </Sheet>
   );

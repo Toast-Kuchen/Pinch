@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { RecipeDoc, TranslationDoc } from "@rezept/shared";
+import { translatableGroups, type RecipeDoc, type TranslationDoc } from "@rezept/shared";
 import { actions } from "../db/actions.js";
 import { Sheet, confirmDialog, toast } from "../components/index.js";
 
@@ -7,6 +7,7 @@ export function TranslationEditor({ recipe, translation, onClose }: { recipe: Re
   const [t, setT] = useState<TranslationDoc>(structuredClone(translation));
   const [busy, setBusy] = useState(false);
   const dirty = JSON.stringify(t) !== JSON.stringify(translation);
+  const groupNames = translatableGroups(recipe);
 
   const save = async () => {
     setBusy(true);
@@ -44,6 +45,29 @@ export function TranslationEditor({ recipe, translation, onClose }: { recipe: Re
         <textarea id="tr-desc" rows={7} value={t.description} onChange={(e) => setT({ ...t, description: e.target.value })} />
         {recipe.description && <small className="muted pre">Original: {recipe.description}</small>}
       </div>
+      {groupNames.length > 0 && (
+        <>
+          <h3>Abschnitte</h3>
+          {groupNames.map((g, n) => (
+            <div className="field" key={g}>
+              <label htmlFor={`tr-g-${n}`}>{g}</label>
+              <input
+                id={`tr-g-${n}`}
+                value={t.groups?.[g] ?? ""}
+                placeholder={g}
+                onChange={(e) => {
+                  const groups = { ...(t.groups ?? {}) };
+                  if (e.target.value) groups[g] = e.target.value;
+                  else delete groups[g];
+                  const { groups: _old, ...rest } = t;
+                  void _old;
+                  setT(Object.keys(groups).length ? { ...rest, groups } : rest);
+                }}
+              />
+            </div>
+          ))}
+        </>
+      )}
       <h3>Zutaten</h3>
       {recipe.ingredients.map((ing) => {
         const i = t.ingredients.findIndex((x) => x.id === ing.id);

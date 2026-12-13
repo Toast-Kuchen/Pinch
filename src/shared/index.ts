@@ -17,10 +17,11 @@ export * from "./conflicts.js";
 export * from "./syncplan.js";
 export * from "./migrate.js";
 export * from "./translation.js";
+export * from "./mymemory.js";
 export * from "./imgprep.js";
 export * from "./pdftext.js";
 export * from "./layout.js";
 
 /** Name der lokalen Datenbank auf dem Gerät. */
 export const DB_NAME = "rezepte";
-export const APP_VERSION = "2.7.1";
+export const APP_VERSION = "2.8.0";

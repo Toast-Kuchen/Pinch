@@ -100,6 +100,7 @@ export const FIELD_LABELS: Record<string, string> = {
   sortOrder: "Reihenfolge",
   lang: "Sprache",
   auto: "Maschinell übersetzt",
+  groups: "Abschnittsnamen",
   mime: "Dateityp",
 };
 

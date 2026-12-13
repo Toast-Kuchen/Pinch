@@ -1,5 +1,14 @@
 # Änderungsprotokoll
 
+## 2.5.2 – 13.12.2026 – Schlagwort „Dessert“ auch für Cremes und aus der Beschreibung
+
+Rückmeldung vom iPhone: Ein einfaches Zitronencreme-Dessert bekam nur „Einfach“, aber kein „Dessert“. Ursache in `src/shared/tags.ts`: Mit „Dessert“ im Titel klappt es, aber „Creme“ war als Gerichtsart unbekannt, und ein einzelnes „Dessert“ in der Beschreibung zählte nicht (andere Gerichtsarten brauchen dort dreimaliges Vorkommen, damit „Dazu passt Salat“ nichts verfälscht).
+
+- **Creme:** „Zitronencreme“, „Zitronen-Creme im Glas“, „Crème brûlée“ ergeben „Dessert“, wenn eine süße Zutat dabei ist (Zucker, Honig, Sirup, Schokolade, Vanille, Marzipan …). Nicht bei „Kräutercreme“ ohne Süße, „Buttercreme“ (Füllung) und „Crème fraîche“ (Zutat); „Eiscreme“ bleibt „Eis“.
+- **Weitere Dessertwörter im Titel:** Nachtisch, Nachspeise, Süßspeise, Quarkspeise, Götterspeise, Trifle, Flan, Zabaglione, Kaltschale. „Vorspeise“ gehört bewusst nicht dazu.
+- **Beschreibung:** Steht „Dessert“, „Nachtisch“ oder „Nachspeise“ (auch in Zusammensetzungen am Wortende wie „Zitronencreme-Dessert“) einmal in der Beschreibung, bekommt das Rezept „Dessert“, an erster Stelle, auch neben einem Titeltreffer („Käsekuchen“ → Dessert, Kuchen). „Dessertlöffel“ zählt nicht. Alle anderen Gerichtsarten brauchen weiter den Titel oder dreimaliges Vorkommen.
+- Teststand: Typprüfung, 273 Tests (4 neu: Creme mit und ohne Süße, Nachtisch/Nachspeise im Titel, Beschreibung genügt einmal und steht vorn, Gesamtbild des Zitronencreme-Rezepts), Build. **Nicht geprüft:** iPhone/Safari und die echte Sammlung; die Regeln bleiben Heuristiken.
+
 ## 2.5.1 – 13.12.2026 – Suche findet Komposita („Eis“ in „Joghurteis“), „Eis“ als Gerichtsart
 
 Rückmeldung vom iPhone: Die Suche nach „eis“ zeigte Hefeklöße und Pesto Rosso statt des Joghurteis-Rezepts. Zwei Ursachen in `src/shared/search.ts`:

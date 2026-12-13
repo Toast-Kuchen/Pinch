@@ -42,6 +42,42 @@ describe("Gerichtsart", () => {
     expect(deriveTags(mk("Omas Geheimrezept", ["Mehl", "Zucker", "Butter"], steps))).toContain("Kuchen");
     expect(deriveTags(mk("Omas Geheimrezept", ["Mehl", "Zucker", "Butter"], ["Den Kuchen backen.", "Den Kuchen kühlen."]))).not.toContain("Kuchen");
   });
+  it("Creme ist mit Süße ein Dessert, ohne Süße und als Buttercreme oder Crème fraîche nicht", () => {
+    const sweet = ["Zitronen", "Sahne", "Zucker", "Eier"];
+    expect(deriveTags(mk("Zitronencreme", sweet, ["Sahne schlagen.", "Alles verrühren."]))).toContain("Dessert");
+    expect(deriveTags(mk("Zitronen-Creme im Glas", sweet))).toContain("Dessert");
+    expect(deriveTags(mk("Crème brûlée", ["Sahne", "Eigelb", "Vanille"]))).toContain("Dessert");
+    expect(deriveTags(mk("Kräutercreme", ["Quark", "Kräuter", "Salz"]))).not.toContain("Dessert");
+    expect(deriveTags(mk("Buttercreme", ["Butter", "Puderzucker", "Vanillezucker"]))).not.toContain("Dessert");
+    expect(deriveTags(mk("Crème fraîche Dressing", ["Crème fraîche", "Zitrone", "Zucker"]))).not.toContain("Dessert");
+    // Eiscreme bleibt Eis (kein zweites Gerichtsart-Schlagwort durch "creme")
+    expect(deriveTags(mk("Eiscreme", ["Sahne", "Zucker", "Eigelb"]))).toEqual(expect.arrayContaining(["Eis"]));
+    expect(deriveTags(mk("Eiscreme", ["Sahne", "Zucker", "Eigelb"]))).not.toContain("Dessert");
+  });
+  it("kennt Nachtisch, Nachspeise und Speisen wie Quarkspeise im Titel, aber nicht Vorspeise", () => {
+    expect(deriveTags(mk("Schneller Nachtisch", ["Quark", "Obst", "Zucker"]))).toContain("Dessert");
+    expect(deriveTags(mk("Fruchtige Nachspeise", ["Quark", "Obst", "Zucker"]))).toContain("Dessert");
+    expect(deriveTags(mk("Quarkspeise", ["Quark", "Obst", "Zucker"]))).toContain("Dessert");
+    expect(deriveTags(mk("Vorspeise Tomate Mozzarella", ["Tomaten", "Mozzarella", "Basilikum"]))).not.toContain("Dessert");
+  });
+  it("ein einzelnes Dessert/Nachtisch/Nachspeise in der Beschreibung genügt und steht vorn", () => {
+    const ing = ["Zitronen", "Sahne", "Quark", "Honig"];
+    // Der Titel allein sagt nichts ("Zitronenquark" ist kein bekanntes Muster), die Beschreibung schon.
+    expect(deriveTags(mk("Zitronenquark", ing))).not.toContain("Dessert");
+    expect(deriveTags(mk("Zitronenquark", ing, [], {}, "Ein einfaches Zitronencreme-Dessert für heiße Tage."))).toContain("Dessert");
+    expect(deriveTags(mk("Zitronenquark", ing, [], {}, "Perfekt als Nachtisch."))).toContain("Dessert");
+    expect(deriveTags(mk("Zitronenquark", ing, [], {}, "Passt zu jeder Nachspeise."))).toContain("Dessert");
+    // Auch neben einem Titeltreffer, aber dann an erster Stelle (zusammen höchstens zwei Gerichtsarten).
+    const k = deriveTags(mk("Käsekuchen", ["Quark", "Eier", "Zucker"], [], {}, "Ein cremiger Nachtisch."));
+    expect(k.slice(0, 2)).toEqual(["Dessert", "Kuchen"]);
+    // Ähnliche Wörter zählen nicht, andere Gerichtsarten bleiben bei der Dreimal-Regel.
+    expect(deriveTags(mk("Zitronenquark", ing, [], {}, "Mit dem Dessertlöffel essen."))).not.toContain("Dessert");
+    expect(deriveTags(mk("Omas Geheimrezept", ["Mehl", "Zucker", "Butter"], [], {}, "Dazu passt ein frischer Salat."))).not.toContain("Salat");
+  });
+  it("Zitronencreme-Dessert als Gesamtbild: Dessert, Einfach, vegetarisch", () => {
+    const t = deriveTags(mk("Zitronencreme", ["Zitronen", "Sahne", "Zucker", "Eier"], ["Zitronen auspressen.", "Sahne schlagen.", "Alles mischen.", "Kalt stellen."], { totalMinutes: 90 }, "Ein einfaches Zitronencreme-Dessert."));
+    expect(t).toEqual(["Dessert", "Einfach", "vegetarisch"]);
+  });
 });
 
 describe("Zubereitung", () => {

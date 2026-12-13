@@ -79,10 +79,10 @@ export function ConfirmHost() {
         <h2 id="dlg-title">{req.title ?? "Bitte bestätigen"}</h2>
         <p className="pre">{req.message}</p>
         <div className="row end">
-          <button className="btn" onClick={() => close(false)}>
+          <button type="button" className="btn" onClick={() => close(false)}>
             {req.cancelLabel}
           </button>
-          <button className={`btn ${req.danger ? "danger" : "primary"}`} onClick={() => close(true)} autoFocus>
+          <button type="button" className={`btn ${req.danger ? "danger" : "primary"}`} onClick={() => close(true)} autoFocus>
             {req.confirmLabel}
           </button>
         </div>
@@ -123,7 +123,7 @@ export function Header({ title, back, actions, sub }: { title: ReactNode; back?:
             <Icon name="left" />
           </a>
         ) : (
-          <button className="icon-btn" onClick={back} aria-label="Zurück">
+          <button type="button" className="icon-btn" onClick={back} aria-label="Zurück">
             <Icon name="left" />
           </button>
         ))}
@@ -138,7 +138,8 @@ export function Header({ title, back, actions, sub }: { title: ReactNode; back?:
 
 export function IconButton({ icon, label, onClick, active, disabled, size }: { icon: IconName; label: string; onClick?: () => void; active?: boolean; disabled?: boolean; size?: number }) {
   return (
-    <button className={`icon-btn ${active ? "active" : ""}`} onClick={onClick} aria-label={label} title={label} disabled={disabled} aria-pressed={active}>
+    // type="button": Ein Knopf ohne Typ ist in einem <form> ein Absende-Knopf und würde das Rezept speichern.
+    <button type="button" className={`icon-btn ${active ? "active" : ""}`} onClick={onClick} aria-label={label} title={label} disabled={disabled} aria-pressed={active}>
       <Icon name={icon} size={size} fill={active && icon === "heart"} />
     </button>
   );
@@ -212,11 +213,11 @@ export function Spinner({ label }: { label?: string }) {
 export function Stepper({ value, onChange, min = 1, max = 99, label }: { value: number; onChange: (v: number) => void; min?: number; max?: number; label: string }) {
   return (
     <div className="stepper" role="group" aria-label={label}>
-      <button className="icon-btn" onClick={() => onChange(Math.max(min, value - 1))} disabled={value <= min} aria-label="Eine Portion weniger">
+      <button type="button" className="icon-btn" onClick={() => onChange(Math.max(min, value - 1))} disabled={value <= min} aria-label="Eine Portion weniger">
         <Icon name="minus" />
       </button>
       <span className="stepper-val" aria-live="polite">{value}</span>
-      <button className="icon-btn" onClick={() => onChange(Math.min(max, value + 1))} disabled={value >= max} aria-label="Eine Portion mehr">
+      <button type="button" className="icon-btn" onClick={() => onChange(Math.min(max, value + 1))} disabled={value >= max} aria-label="Eine Portion mehr">
         <Icon name="plus" />
       </button>
     </div>

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { MAX_TAGS, deriveTags, expandTags, recipeTags, tagCounts, type TagInput } from "./tags.js";
+import {
+  KNOWN_TAGS, MAX_EXTRA_TAGS, MAX_TAG_LENGTH, MAX_TAGS, addTagEdit, addTagsFromText, applyTagEdits, cleanTagName, deriveTags, expandTags,
+  recipeTags, removeTagEdit, removedTags, suggestedTags, tagCounts, type TagEdits, type TagInput,
+} from "./tags.js";
 import type { CategoryDoc } from "./model.js";
 
 const mk = (title: string, ings: (string | [string, string])[], steps: string[] = [], times: TagInput["times"] = {}, description = ""): TagInput => ({
@@ -199,5 +202,90 @@ describe("Eis", () => {
     const counts = tagCounts([eis, deriveTags(mk("Pudding", ["Milch", "Zucker", "Stärke"]))]);
     expect(counts.find((c) => c.tag === "Dessert")?.count).toBe(2);
     expect(counts.find((c) => c.tag === "Eis")?.count).toBe(1);
+  });
+});
+
+describe("Eigene Eingriffe in die Schlagworte", () => {
+  // Zitronencreme-Dessert mit Beschreibung: vorgeschlagen werden Dessert, Einfach, vegetarisch.
+  const base = {
+    ...mk("Zitronencreme", ["Zitronen", "Sahne", "Zucker", "Eier"], ["Zitronen auspressen.", "Sahne schlagen.", "Alles mischen.", "Kalt stellen."], { totalMinutes: 90 }, "Ein einfaches Zitronencreme-Dessert."),
+    categoryIds: [] as string[],
+  };
+  const sug = suggestedTags(base as never);
+
+  it("ohne Eingriffe ist alles wie bisher (recipeTags = vorgeschlagen)", () => {
+    expect(sug).toEqual(["Dessert", "Einfach", "vegetarisch"]);
+    expect(recipeTags(base as never)).toEqual(sug);
+    expect(recipeTags({ ...base, extraTags: [], hiddenTags: [] } as never)).toEqual(sug);
+  });
+  it("entfernen: ein vorgeschlagenes Schlagwort wird nur vermerkt, nichts anderes ändert sich", () => {
+    const e = removeTagEdit({}, sug, "Einfach");
+    expect(e).toEqual({ extraTags: undefined, hiddenTags: ["Einfach"] });
+    expect(recipeTags({ ...base, ...e } as never)).toEqual(["Dessert", "vegetarisch"]);
+    expect(removedTags(sug, e)).toEqual(["Einfach"]);
+    // Groß-/Kleinschreibung egal, zweimal entfernen vermerkt nur einmal
+    expect(removeTagEdit(e, sug, "einfach").hiddenTags).toEqual(["Einfach"]);
+  });
+  it("hinzufügen: eigene Schlagworte stehen vorn, Doppelte entfallen", () => {
+    const e = addTagEdit({}, sug, "Zitrone");
+    expect(e).toEqual({ extraTags: ["Zitrone"], hiddenTags: undefined });
+    expect(recipeTags({ ...base, ...e } as never)).toEqual(["Zitrone", "Dessert", "Einfach", "vegetarisch"]);
+    // schon vorgeschlagen (auch in anderer Schreibweise): keine Änderung
+    expect(addTagEdit({}, sug, "dessert")).toEqual({ extraTags: undefined, hiddenTags: undefined });
+    expect(addTagEdit(e, sug, "ZITRONE").extraTags).toEqual(["Zitrone"]);
+  });
+  it("zurückholen: ein entferntes Schlagwort kommt zurück und ist nicht doppelt ergänzt", () => {
+    const hidden = removeTagEdit({}, sug, "Dessert");
+    const back = addTagEdit(hidden, sug, "Dessert");
+    expect(back).toEqual({ extraTags: undefined, hiddenTags: undefined });
+    expect(recipeTags({ ...base, ...back } as never)).toEqual(sug);
+  });
+  it("ein eigenes Schlagwort entfernen streicht es; entfernt man ein Wort, das beides ist, bleibt es weg", () => {
+    const mine = addTagEdit({}, sug, "Zitrone");
+    expect(removeTagEdit(mine, sug, "Zitrone")).toEqual({ extraTags: undefined, hiddenTags: undefined });
+    const both: TagEdits = { extraTags: ["Dessert"] };
+    const gone = removeTagEdit(both, sug, "Dessert");
+    expect(gone.extraTags).toBeUndefined();
+    expect(recipeTags({ ...base, ...gone } as never)).not.toContain("Dessert");
+  });
+  it("ein entfernter Vorschlag, den die Automatik gerade nicht mehr nennt, kann als eigenes wieder ergänzt werden", () => {
+    // „Einfach“ war entfernt; später ändert sich das Rezept so, dass es nicht mehr vorgeschlagen wird.
+    const stale: TagEdits = { hiddenTags: ["Einfach"] };
+    const sugNow = ["Dessert", "vegetarisch"];
+    expect(removedTags(sugNow, stale)).toEqual([]);
+    const e = addTagEdit(stale, sugNow, "Einfach");
+    expect(e).toEqual({ extraTags: ["Einfach"], hiddenTags: undefined });
+    expect(applyTagEdits(sugNow, e)).toEqual(["Einfach", "Dessert", "vegetarisch"]);
+  });
+  it("die Eingriffe bleiben, wenn sich das Rezept ändert; neue Vorschläge kommen trotzdem dazu", () => {
+    const e = addTagEdit(removeTagEdit({}, sug, "Dessert"), sug, "Zitrone");
+    const änderung = { ...base, title: "Zitronenkuchen", ...e };
+    const t = recipeTags(änderung as never);
+    expect(t[0]).toBe("Zitrone");
+    expect(t).toContain("Kuchen"); // neu aus dem Titel
+    expect(t).not.toContain("Dessert"); // bleibt entfernt
+  });
+  it("Texteingabe: mehrere mit Komma, bereinigt, bekannte Schreibweise, Obergrenzen", () => {
+    expect(cleanTagName("  #  familien   klassiker ")).toBe("familien klassiker");
+    expect(cleanTagName("dessert", KNOWN_TAGS)).toBe("Dessert");
+    expect(cleanTagName("x".repeat(80)).length).toBe(MAX_TAG_LENGTH);
+    expect(cleanTagName(" # ")).toBe("");
+    const e = addTagsFromText({}, sug, " Zitrone, Sommer ;; dessert , #Gäste ", KNOWN_TAGS);
+    expect(e.extraTags).toEqual(["Zitrone", "Sommer", "Gäste"]);
+    const many = addTagsFromText({}, sug, Array.from({ length: 30 }, (_, i) => `Wort${i}`).join(","));
+    expect(many.extraTags).toHaveLength(MAX_EXTRA_TAGS);
+  });
+  it("alte Kategorien lassen sich ebenfalls entfernen", () => {
+    const cats = [{ _id: "category:1", name: "Wochenende" }] as CategoryDoc[];
+    const r = { ...base, categoryIds: ["category:1"] };
+    const s2 = suggestedTags(r as never, cats);
+    expect(s2[0]).toBe("Wochenende");
+    const e = removeTagEdit({}, s2, "Wochenende");
+    expect(recipeTags({ ...r, ...e } as never, cats)).not.toContain("Wochenende");
+  });
+  it("Zählung und Folgerung: ein eigenes „vegan“ zählt auch als vegetarisch", () => {
+    const t = recipeTags({ ...base, extraTags: ["vegan"], hiddenTags: ["vegetarisch"] } as never);
+    expect(t).toContain("vegan");
+    expect(expandTags(t)).toContain("vegetarisch");
   });
 });

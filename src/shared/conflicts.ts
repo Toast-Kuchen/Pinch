@@ -80,6 +80,8 @@ export const FIELD_LABELS: Record<string, string> = {
   description: "Beschreibung",
   language: "Sprache",
   categoryIds: "Kategorien",
+  extraTags: "Eigene Schlagworte",
+  hiddenTags: "Entfernte Schlagworte",
   favorite: "Favorit",
   servings: "Portionen",
   times: "Zeiten",

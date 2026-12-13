@@ -59,6 +59,19 @@ describe("Suche", () => {
     expect(titles({ tags: ["vegetarisch"] })).toContain("Reispfanne");
     expect(titles({ tags: ["vegan"] })).toEqual(["Reispfanne"]);
   });
+  it("eigene und entfernte Schlagworte wirken in Filter und Freitext", () => {
+    const edited = [
+      mk("Tomatensuppe", ["Tomaten", "Zwiebeln", "Sahne"], { extraTags: ["Familienklassiker"], hiddenTags: ["Suppe"] }),
+      mk("Linsensuppe", ["Linsen", "Zwiebeln", "Möhren"]),
+    ];
+    const idx = buildIndex(edited, [], []);
+    const t = (q: Parameters<typeof searchRecipes>[1]) => searchRecipes(idx, q).map((r) => r.recipe.title);
+    expect(t({ tags: ["Familienklassiker"] })).toEqual(["Tomatensuppe"]);
+    expect(t({ tags: ["familienklassiker", "vegetarisch"] })).toEqual(["Tomatensuppe"]);
+    expect(t({ tags: ["Suppe"] })).toEqual(["Linsensuppe"]); // entfernt = nicht mehr unter „Suppe“
+    expect(t({ text: "familienklassiker" })).toEqual(["Tomatensuppe"]);
+    expect(searchRecipes(idx, { text: "tomatensuppe" })[0]?.tags[0]).toBe("Familienklassiker");
+  });
   it("Schlagwörter stehen im Index und im Ergebnis, auch im Freitext auffindbar", () => {
     expect(searchRecipes(index, { text: "carbonara" })[0]?.tags).toContain("Pasta");
     expect(titles({ text: "suppe" })).toContain("Tomatensuppe");

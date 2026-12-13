@@ -228,17 +228,27 @@ export function tagInputOf(r: Pick<RecipeDoc, "title" | "description" | "notes" 
   return { title: r.title, description: r.description, notes: r.notes, ingredients: r.ingredients, steps: r.steps, times: r.times };
 }
 
+type TagSource = Pick<RecipeDoc, "title" | "description" | "notes" | "ingredients" | "steps" | "times" | "categoryIds">;
+
+/** Eingriffe des Nutzers in die automatischen Schlagworte (so stehen sie im Rezept: `extraTags`, `hiddenTags`). */
+export interface TagEdits {
+  extraTags?: string[];
+  hiddenTags?: string[];
+}
+
+const tagKey = (t: string): string => normalizeText(t);
+
 /**
- * Alle Schlagworte eines Rezepts: zuerst die alten, von Hand vergebenen Kategorien (bleiben in den Daten
- * unverändert und zählen als Schlagworte), dann die berechneten. Doppelte (ohne Groß-/Kleinschreibung) entfallen.
+ * Vorgeschlagene Schlagworte ohne Eingriffe des Nutzers: zuerst die alten, von Hand vergebenen Kategorien
+ * (bleiben in den Daten unverändert und zählen als Schlagworte), dann die berechneten. Doppelte (ohne Groß-/Kleinschreibung) entfallen.
  */
-export function recipeTags(r: Pick<RecipeDoc, "title" | "description" | "notes" | "ingredients" | "steps" | "times" | "categoryIds">, categories: readonly CategoryDoc[] = []): string[] {
+export function suggestedTags(r: TagSource, categories: readonly CategoryDoc[] = []): string[] {
   const byId = new Map(categories.map((c) => [c._id, c.name]));
   const seen = new Set<string>();
   const out: string[] = [];
   const add = (t: string | undefined) => {
     const name = (t ?? "").trim();
-    const key = normalizeText(name);
+    const key = tagKey(name);
     if (!name || seen.has(key)) return;
     seen.add(key);
     out.push(name);
@@ -247,6 +257,85 @@ export function recipeTags(r: Pick<RecipeDoc, "title" | "description" | "notes" 
   deriveTags(tagInputOf(r)).forEach(add);
   return out;
 }
+
+/** Eingriffe anwenden: eigene Schlagworte zuerst, danach die vorgeschlagenen ohne die entfernten; ohne Doppelte. */
+export function applyTagEdits(suggested: readonly string[], edits: TagEdits): string[] {
+  const hidden = new Set((edits.hiddenTags ?? []).map(tagKey));
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const add = (t: string) => {
+    const key = tagKey(t);
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    out.push(t);
+  };
+  (edits.extraTags ?? []).forEach(add);
+  for (const t of suggested) if (!hidden.has(tagKey(t))) add(t);
+  return out;
+}
+
+/** Alle Schlagworte eines Rezepts: vorgeschlagene (alte Kategorien, berechnete) mit den Eingriffen des Nutzers. */
+export function recipeTags(r: TagSource & TagEdits, categories: readonly CategoryDoc[] = []): string[] {
+  return applyTagEdits(suggestedTags(r, categories), r);
+}
+
+export const MAX_TAG_LENGTH = 30;
+export const MAX_EXTRA_TAGS = 20;
+
+/** Bereinigter Name aus einer Eingabe: ohne „#“, einfache Leerzeichen, höchstens {@link MAX_TAG_LENGTH} Zeichen; bekannte Schreibweise bleibt erhalten ("dessert" → "Dessert"). */
+export function cleanTagName(raw: string, known: readonly string[] = []): string {
+  const t = raw.replace(/^[#\s]+/, "").replace(/\s+/g, " ").trim().slice(0, MAX_TAG_LENGTH).trim();
+  if (!t) return "";
+  const k = tagKey(t);
+  return known.find((x) => tagKey(x) === k) ?? t;
+}
+
+const norm = (list: string[]): string[] | undefined => (list.length > 0 ? list : undefined);
+
+/**
+ * Schlagwort hinzufügen. Ein vorher entfernter Vorschlag wird zurückgeholt; ist das Wort schon da, ändert sich nichts.
+ * Rückgabe: die neuen Eingriffe (leere Listen fehlen, damit unberührte Rezepte unverändert bleiben).
+ */
+export function addTagEdit(edits: TagEdits, suggested: readonly string[], tag: string): TagEdits {
+  const key = tagKey(tag);
+  const hidden = (edits.hiddenTags ?? []).filter((t) => tagKey(t) !== key);
+  const extra = [...(edits.extraTags ?? [])];
+  const showing = suggested.some((t) => tagKey(t) === key) || extra.some((t) => tagKey(t) === key);
+  // Zurückgeholt (Vorschlag steht wieder da) oder schon vorhanden: nichts weiter. Sonst als eigenes Schlagwort anhängen,
+  // auch wenn die Automatik es gerade nicht mehr vorschlägt.
+  if (key && !showing && extra.length < MAX_EXTRA_TAGS) extra.push(tag);
+  return { extraTags: norm(extra), hiddenTags: norm(hidden) };
+}
+
+/** Eingabetext (mehrere Schlagworte mit Komma oder Semikolon getrennt) hinzufügen. */
+export function addTagsFromText(edits: TagEdits, suggested: readonly string[], text: string, known: readonly string[] = []): TagEdits {
+  let cur: TagEdits = { extraTags: edits.extraTags, hiddenTags: edits.hiddenTags };
+  for (const part of text.split(/[,;]+/)) {
+    const name = cleanTagName(part, known);
+    if (name) cur = addTagEdit(cur, suggested, name);
+  }
+  return cur;
+}
+
+/** Schlagwort entfernen: ein eigenes wird gestrichen, ein vorgeschlagenes wird als „entfernt“ vermerkt. */
+export function removeTagEdit(edits: TagEdits, suggested: readonly string[], tag: string): TagEdits {
+  const key = tagKey(tag);
+  const extra = (edits.extraTags ?? []).filter((t) => tagKey(t) !== key);
+  const hidden = [...(edits.hiddenTags ?? [])];
+  if (suggested.some((t) => tagKey(t) === key) && !hidden.some((t) => tagKey(t) === key)) hidden.push(tag);
+  return { extraTags: norm(extra), hiddenTags: norm(hidden) };
+}
+
+/** Vorgeschlagene Schlagworte, die der Nutzer entfernt hat (zum Zurückholen im Formular). */
+export function removedTags(suggested: readonly string[], edits: TagEdits): string[] {
+  const hidden = new Set((edits.hiddenTags ?? []).map(tagKey));
+  return suggested.filter((t) => hidden.has(tagKey(t)));
+}
+
+/** Alle Namen, die die Automatik vergeben kann (für Vorschläge beim Eintippen). */
+export const KNOWN_TAGS: readonly string[] = [
+  ...new Set([...DISH_RULES.map(([t]) => t), ...METHOD_RULES.map(([t]) => t), "Über Nacht", "Aufwendig", "Schnell", "Einfach", "vegan", "vegetarisch"]),
+];
 
 /** Häufigkeit aller Schlagworte (mit Folgerung: "vegan" zählt auch für "vegetarisch"), häufigste zuerst. */
 export function tagCounts(lists: Iterable<readonly string[]>): { tag: string; count: number }[] {

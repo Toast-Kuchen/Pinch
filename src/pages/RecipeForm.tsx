@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  UNITS, emptyRecipe, formatAmount, newItemId, parseIngredientLine, parseQuantityPrefix, recipeTags, splitSteps,
-  type ImageSource, type Ingredient, type RecipeDoc, type Step,
+  KNOWN_TAGS, MAX_TAG_LENGTH, UNITS, addTagsFromText, applyTagEdits, emptyRecipe, formatAmount, newItemId, parseIngredientLine,
+  parseQuantityPrefix, removeTagEdit, removedTags, splitSteps, suggestedTags,
+  type ImageSource, type Ingredient, type RecipeDoc, type Step, type TagEdits,
 } from "@rezept/shared";
 import { actions } from "../db/actions.js";
 import { ConflictError, type PreparedImage } from "../db/ops.js";
@@ -59,6 +60,7 @@ export function RecipeForm(props: RecipeFormProps) {
   const [saving, setSaving] = useState(false);
   const [offerRestore, setOfferRestore] = useState<{ savedAt: string; recipe: RecipeDoc } | null>(null);
   const [conflictDlg, setConflictDlg] = useState(false);
+  const [tagText, setTagText] = useState("");
   const initialJson = useRef(strip(initial));
   const initialKeys = useRef(gallery.map((g) => g.key).join("|"));
   const previews = useRef<string[]>([]);
@@ -69,8 +71,8 @@ export function RecipeForm(props: RecipeFormProps) {
   }, [gallery]);
 
   const dirty = useMemo(
-    () => strip(r) !== initialJson.current || edited.size > 0 || gallery.map((g) => g.key).join("|") !== initialKeys.current || cover !== (initial.coverImageId ?? initial.imageIds[0] ?? null),
-    [r, edited, gallery, cover, initial],
+    () => strip(r) !== initialJson.current || edited.size > 0 || tagText.trim() !== "" || gallery.map((g) => g.key).join("|") !== initialKeys.current || cover !== (initial.coverImageId ?? initial.imageIds[0] ?? null),
+    [r, edited, tagText, gallery, cover, initial],
   );
 
   // Entwurf wiederherstellen (z. B. nach App-Neustart durch iOS)
@@ -90,6 +92,23 @@ export function RecipeForm(props: RecipeFormProps) {
   }, [r, dirty, props.draftKey, offerRestore]);
 
   const set = <K extends keyof RecipeDoc>(k: K, v: RecipeDoc[K]) => setR((x) => ({ ...x, [k]: v }));
+  /** Eingriffe in die Schlagworte ins Rezept schreiben; leere Listen fehlen ganz (unberührte Rezepte bleiben unverändert). */
+  const withTagEdits = (x: RecipeDoc, next: TagEdits): RecipeDoc => {
+    const y = { ...x };
+    delete y.extraTags;
+    delete y.hiddenTags;
+    if (next.extraTags?.length) y.extraTags = next.extraTags;
+    if (next.hiddenTags?.length) y.hiddenTags = next.hiddenTags;
+    return y;
+  };
+  const knownTags = useMemo(() => [...new Set([...KNOWN_TAGS, ...app.index.flatMap((e) => e.tags)])], [app.index]);
+  const editTags = (fn: (cur: TagEdits, suggested: string[]) => TagEdits) =>
+    setR((x) => withTagEdits(x, fn(x, suggestedTags(x, app.categories))));
+  const commitTagText = () => {
+    if (!tagText.trim()) return setTagText("");
+    editTags((cur, sug) => addTagsFromText(cur, sug, tagText, knownTags));
+    setTagText("");
+  };
   const setIng = (id: string, p: Partial<Ingredient>) => setR((x) => ({ ...x, ingredients: x.ingredients.map((i) => (i.id === id ? { ...i, ...p } : i)) }));
   const setStep = (id: string, p: Partial<Step>) => setR((x) => ({ ...x, steps: x.steps.map((s) => (s.id === id ? { ...s, ...p } : s)) }));
   const move = <T,>(list: T[], i: number, d: -1 | 1): T[] => {
@@ -186,7 +205,9 @@ export function RecipeForm(props: RecipeFormProps) {
     }
     const steps = r.steps.filter((s) => s.text.trim()).map((s) => ({ ...s, text: s.text.trim(), ...(s.group?.trim() ? { group: s.group.trim() } : {}) }));
     steps.forEach((s, i) => { if (!r.steps.find((x) => x.id === s.id)?.group?.trim()) delete (steps[i] as Partial<Step>).group; });
-    return { ...r, title, ingredients, steps };
+    // Ein noch nicht bestätigtes Schlagwort im Eingabefeld geht beim Speichern nicht verloren.
+    const base: RecipeDoc = { ...r, title, ingredients, steps };
+    return tagText.trim() ? withTagEdits(base, addTagsFromText(base, suggestedTags(base, app.categories), tagText, knownTags)) : base;
   };
 
   const save = async (opts: { asCopy?: boolean } = {}) => {
@@ -243,7 +264,9 @@ export function RecipeForm(props: RecipeFormProps) {
 
   const unitOptions = UNITS.map((u) => ({ key: u.key, label: u.label }));
 
-  const tags = recipeTags(r, app.categories);
+  const suggested = suggestedTags(r, app.categories);
+  const tags = applyTagEdits(suggested, r);
+  const removed = removedTags(suggested, r);
 
   return (
     <>
@@ -287,15 +310,47 @@ export function RecipeForm(props: RecipeFormProps) {
         ))}
       </div>
 
-      <fieldset className="field" data-testid="form-tags">
-        <legend>Schlagworte (automatisch)</legend>
+      <fieldset className="field tag-edit" data-testid="form-tags">
+        <legend>Schlagworte</legend>
         {tags.length > 0 ? (
-          <div className="chips">{tags.map((t) => <span key={t} className="chip"><span className="chip-main">{t}</span></span>)}</div>
+          <div className="chips">
+            {tags.map((t) => (
+              <Chip key={t} testId={`form-tag-${t}`} onRemove={() => editTags((cur, sug) => removeTagEdit(cur, sug, t))}>{t}</Chip>
+            ))}
+          </div>
         ) : (
-          <p className="muted small">Noch keine: Sobald Titel, Zutaten und Schritte da sind, erscheinen sie hier.</p>
+          <p className="muted small">Noch keine: Sobald Titel, Zutaten und Schritte da sind, schlägt Pinch welche vor.</p>
+        )}
+        <div className="tag-add">
+          <input
+            id="f-tag-new"
+            list="f-tag-known"
+            value={tagText}
+            maxLength={MAX_TAG_LENGTH * 4}
+            placeholder="Schlagwort hinzufügen"
+            aria-label="Schlagwort hinzufügen"
+            autoComplete="off"
+            enterKeyHint="done"
+            onChange={(e) => setTagText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commitTagText(); } }}
+            onBlur={commitTagText}
+            data-testid="form-tag-input"
+          />
+          <button type="button" className="btn small-btn" onClick={commitTagText} data-testid="form-tag-add">Hinzufügen</button>
+          <datalist id="f-tag-known">{knownTags.map((t) => <option key={t} value={t} />)}</datalist>
+        </div>
+        {removed.length > 0 && (
+          <>
+            <p className="muted small">Entfernt (antippen zum Zurückholen):</p>
+            <div className="chips">
+              {removed.map((t) => (
+                <Chip key={t} testId={`form-tag-restore-${t}`} onClick={() => editTags((cur, sug) => addTagsFromText(cur, sug, t, knownTags))}>+ {t}</Chip>
+              ))}
+            </div>
+          </>
         )}
         <p className="muted small">
-          Pinch vergibt sie selbst aus Titel, Zutaten, Schritten und Zeiten und passt sie an, wenn du das Rezept änderst. „vegan“ und „vegetarisch“ beruhen nur auf erkennbaren Zutatennamen (Fleisch, Fisch, Ei, Milchprodukte, Honig, Gelatine); versteckte tierische Zutaten in Fertigprodukten erkennt Pinch nicht.
+          Pinch schlägt sie aus Titel, Zutaten, Schritten und Zeiten vor und passt sie an, wenn du das Rezept änderst. Was du entfernst oder ergänzt, bleibt so. „vegan“ und „vegetarisch“ beruhen nur auf erkennbaren Zutatennamen (Fleisch, Fisch, Ei, Milchprodukte, Honig, Gelatine); versteckte tierische Zutaten in Fertigprodukten erkennt Pinch nicht.
         </p>
       </fieldset>
 

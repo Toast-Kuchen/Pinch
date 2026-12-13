@@ -72,6 +72,14 @@ export interface RecipeDoc extends BaseDoc {
   coverImageId: string | null;
   imageIds: string[];
   notes: string;
+  /**
+   * Eigene Schlagworte (von Hand ergänzt). Fehlt das Feld, gibt es keine. Gespeichert werden nur die EINGRIFFE
+   * in die automatischen Schlagworte (siehe tags.ts), nie die berechneten selbst: So ziehen neue Regeln und
+   * Titeländerungen weiter nach, und unberührte Rezepte bleiben Byte für Byte gleich (keine Scheinkonflikte).
+   */
+  extraTags?: string[];
+  /** Von Hand entfernte automatische Schlagworte (Anzeigenamen, Vergleich ohne Groß-/Kleinschreibung). Fehlt das Feld, wurde nichts entfernt. */
+  hiddenTags?: string[];
 }
 
 export interface TranslationIngredient {

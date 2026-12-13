@@ -35,6 +35,14 @@ export interface RecipeFormProps {
 const amountText = (i: Pick<Ingredient, "amount" | "amountMax">): string =>
   i.amount === null ? "" : i.amountMax != null && i.amountMax !== i.amount ? `${formatAmount(i.amount)}–${formatAmount(i.amountMax)}` : formatAmount(i.amount);
 
+/** Hat die Zutat einen Hinweis oder Abschnitt? Solche Zeilen starten mit offenem Zusatzfeld. */
+const hasExtra = (i: Pick<Ingredient, "note" | "group">): boolean => !!(i.note || i.group);
+const withExtras = (open: Set<string>, list: Ingredient[]): Set<string> => {
+  const x = new Set(open);
+  for (const i of list) if (hasExtra(i)) x.add(i.id);
+  return x;
+};
+
 const strip = (r: RecipeDoc) => JSON.stringify({ ...r, _rev: undefined, updatedAt: undefined, updatedBy: undefined, updatedByName: undefined });
 const numOrNull = (s: string): number | null => {
   const n = Number(s.replace(",", "."));
@@ -55,7 +63,9 @@ export function RecipeForm(props: RecipeFormProps) {
   const [bulkIng, setBulkIng] = useState("");
   const [bulkSteps, setBulkSteps] = useState("");
   const [showBulk, setShowBulk] = useState<"ing" | "steps" | null>(null);
-  const [more, setMore] = useState<Set<string>>(new Set());
+  // Zeilen mit offenem Feld für Hinweis und Abschnitt. Eine Zeile bleibt offen, auch wenn man den Text darin ganz löscht
+  // (früher hing das Feld am Inhalt und verschwand mit dem letzten Zeichen).
+  const [more, setMore] = useState<Set<string>>(() => withExtras(new Set(), initial.ingredients));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [offerRestore, setOfferRestore] = useState<{ savedAt: string; recipe: RecipeDoc } | null>(null);
@@ -124,6 +134,7 @@ export function RecipeForm(props: RecipeFormProps) {
     const ing: Ingredient = { id: newItemId(), amount: null, unit: null, name: "", ...(last?.group ? { group: last.group } : {}) };
     setR((x) => ({ ...x, ingredients: [...x.ingredients, ing] }));
     setTexts((t) => ({ ...t, [ing.id]: "" }));
+    setMore((m) => withExtras(m, [ing]));
   };
   const addStepRow = () => setR((x) => ({ ...x, steps: [...x.steps, { id: newItemId(), text: "" }] }));
 
@@ -148,6 +159,7 @@ export function RecipeForm(props: RecipeFormProps) {
     if (!rows.length) return toast("Keine Zutaten erkannt.", "error");
     setR((x) => ({ ...x, ingredients: [...x.ingredients.filter((i) => i.name.trim() || i.amount !== null), ...rows] }));
     setTexts((o) => ({ ...o, ...t }));
+    setMore((m) => withExtras(m, rows));
     setBulkIng("");
     setShowBulk(null);
     toast(`${rows.length} Zutaten hinzugefügt.`, "ok");
@@ -259,6 +271,7 @@ export function RecipeForm(props: RecipeFormProps) {
     setR(d);
     setTexts(Object.fromEntries(d.ingredients.map((i) => [i.id, amountText(i)])));
     setEdited(new Set());
+    setMore((m) => withExtras(m, d.ingredients));
     setOfferRestore(null);
   };
 
@@ -379,10 +392,10 @@ export function RecipeForm(props: RecipeFormProps) {
             <div className="row-tools">
               <IconButton icon="up" label="Nach oben" size={18} disabled={n === 0} onClick={() => set("ingredients", move(r.ingredients, n, -1))} />
               <IconButton icon="down" label="Nach unten" size={18} disabled={n === r.ingredients.length - 1} onClick={() => set("ingredients", move(r.ingredients, n, 1))} />
-              <IconButton icon="more" label="Hinweis und Abschnitt" size={18} onClick={() => setMore((m) => { const x = new Set(m); if (x.has(ing.id)) x.delete(ing.id); else x.add(ing.id); return x; })} />
+              <IconButton icon="more" label="Hinweis und Abschnitt" size={18} active={more.has(ing.id)} onClick={() => setMore((m) => { const x = new Set(m); if (x.has(ing.id)) x.delete(ing.id); else x.add(ing.id); return x; })} />
               <IconButton icon="trash" label={`Zutat ${n + 1} entfernen`} size={18} onClick={() => set("ingredients", r.ingredients.filter((x) => x.id !== ing.id))} />
             </div>
-            {(more.has(ing.id) || ing.note || ing.group) && (
+            {more.has(ing.id) && (
               <div className="ing-more">
                 <input aria-label={`Hinweis ${n + 1}`} placeholder="Hinweis (z. B. gesiebt)" value={ing.note ?? ""} onChange={(e) => setIng(ing.id, { note: e.target.value })} />
                 <input aria-label={`Abschnitt ${n + 1}`} placeholder="Abschnitt (z. B. Für den Teig)" value={ing.group ?? ""} onChange={(e) => setIng(ing.id, { group: e.target.value })} />

@@ -53,7 +53,7 @@ export function Shopping() {
 
   const row = (i: ShopItemDoc) => (
     <li key={i._id} className={`shop-row ${i.checked ? "done" : ""}`}>
-      <button className="shop-check" role="checkbox" aria-checked={i.checked} aria-label={`${label(i)} abhaken`} onClick={() => void actions.toggleShopItem(i._id)}>
+      <button type="button" className="shop-check" role="checkbox" aria-checked={i.checked} aria-label={`${label(i)} abhaken`} onClick={() => void actions.toggleShopItem(i._id)}>
         <span className="box">{i.checked && <Icon name="check" size={18} />}</span>
         <span className="shop-text">
           <span className="shop-main">{label(i)}</span>
@@ -80,8 +80,8 @@ export function Shopping() {
       />
       {menu && (
         <div className="menu" role="menu" onClick={() => setMenu(false)}>
-          <button role="menuitem" disabled={done.length === 0} onClick={() => void clearDone()}><Icon name="trash" size={18} /> Abgehakte entfernen</button>
-          <button role="menuitem" disabled={dupes === 0} onClick={() => void merge()}><Icon name="refresh" size={18} /> Doppelte zusammenführen</button>
+          <button type="button" role="menuitem" disabled={done.length === 0} onClick={() => void clearDone()}><Icon name="trash" size={18} /> Abgehakte entfernen</button>
+          <button type="button" role="menuitem" disabled={dupes === 0} onClick={() => void merge()}><Icon name="refresh" size={18} /> Doppelte zusammenführen</button>
         </div>
       )}
       <form className="row add-row" onSubmit={(e) => { e.preventDefault(); void add(); }}>
@@ -92,7 +92,7 @@ export function Shopping() {
       {dupes > 0 && (
         <div className="banner info" role="status">
           <span>Gleiche Zutaten stehen mehrfach auf der Liste.</span>
-          <button className="btn small-btn" onClick={() => void merge()}>Zusammenführen</button>
+          <button type="button" className="btn small-btn" onClick={() => void merge()}>Zusammenführen</button>
         </div>
       )}
 
@@ -106,7 +106,7 @@ export function Shopping() {
           <ul className="shop-list" data-testid="shop-open">{open.map(row)}</ul>
           {done.length > 0 && (
             <>
-              <div className="row between"><h2>Erledigt</h2><button className="btn ghost small-btn" onClick={() => void clearDone()}>Entfernen</button></div>
+              <div className="row between"><h2>Erledigt</h2><button type="button" className="btn ghost small-btn" onClick={() => void clearDone()}>Entfernen</button></div>
               <ul className="shop-list" data-testid="shop-done">{done.map(row)}</ul>
             </>
           )}
@@ -155,8 +155,8 @@ function ShopEdit({ item, onClose }: { item: ShopItemDoc; onClose: () => void })
       <div className="field"><label htmlFor="se-no">Notiz</label><input id="se-no" value={note} onChange={(e) => setNote(e.target.value)} /></div>
       {err && <p className="error-text" role="alert">{err}</p>}
       <div className="row between">
-        <button className="btn danger-outline" onClick={() => void remove()}>Entfernen</button>
-        <button className="btn primary" onClick={() => void save()}>Speichern</button>
+        <button type="button" className="btn danger-outline" onClick={() => void remove()}>Entfernen</button>
+        <button type="button" className="btn primary" onClick={() => void save()}>Speichern</button>
       </div>
     </Sheet>
   );

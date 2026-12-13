@@ -1,5 +1,20 @@
 # Änderungsprotokoll
 
+## 2.8.0 – 13.12.2026 – Ins Deutsche übersetzen: automatisch, auf Tippen
+
+Wunsch: Die Übersetzung ins Deutsche soll nicht mehr von Hand laufen, sondern von einem Übersetzungsdienst, sobald die App online ist, einmal und mit gespeichertem Ergebnis.
+
+Entschieden (13.12.2026): Dienst **MyMemory ohne Schlüssel** (läuft direkt aus dem Browser; DeepL ist aus dem Browser gesperrt, die Übersetzung von Chrome gibt es nicht auf dem iPhone, ein eigener KI-Schlüssel wurde nicht gewünscht). Auslöser **nur auf Tippen**, nicht automatisch.
+
+- **„Ins Deutsche übersetzen“** öffnet eine Maske, die vorher sagt, was gesendet wird (Text dieses Rezepts, etwa N Zeichen, an MyMemory/translated.net; Mengen, Bilder und andere Rezepte bleiben auf dem Gerät) und wie hoch das Tageslimit ist. Erst „Jetzt ins Deutsche übersetzen“ sendet. Fortschritt „x von y Abschnitten“, Abbrechen möglich.
+- **Alles oder nichts:** Bei Fehler, erreichtem Limit oder Abbruch wird nichts gespeichert; die Meldung sagt, was los ist und was zu tun ist. Die Warnung des Dienstes bei erreichtem Limit wird nie als Übersetzung übernommen.
+- Das Ergebnis wird wie bisher neben dem Original gespeichert (Umschalter Original/Deutsch), gekennzeichnet „Übersetzung maschinell erstellt – bitte prüfen“, und ist danach auch offline da. Nach einer Änderung von Hand heißt es „bearbeitet“.
+- **Abschnittsnamen** („Für den Teig“, „Vorteig“) werden mitübersetzt und sind im Editor änderbar (neues optionales Feld `groups` der Übersetzung, kein Schemasprung). Mengen und Einheiten bleiben unverändert.
+- Offline ist der Knopf gesperrt mit Hinweis. Der Weg „Vorlage zum Selbstübersetzen anlegen“ bleibt als zweiter Knopf.
+- **Mehr → Übersetzung:** freiwillige E-Mail-Adresse. Ohne sie erlaubt der Dienst etwa 5.000 Zeichen pro Tag (zwei bis drei Rezepte), mit ihr etwa 50.000. Die Adresse liegt nur auf dem Gerät (nicht in der Sicherungsdatei) und geht nur beim Übersetzen mit.
+- Technik: Häppchen von höchstens 450 Bytes an Satzgrenzen, Leeres, Zahlen und doppelte Texte werden nicht gesendet, geschützte Leerzeichen und HTML-Zeichen in den Antworten bereinigt, drei Anfragen gleichzeitig, eine Wiederholung bei Störung; Anbieter-Schnittstelle, damit später ein weiterer Dienst ergänzt werden kann. Regel 7 in `CLAUDE.md` nennt die Übersetzung als zweite Ausnahme (neben Wikimedia).
+- Teststand: Typprüfung, 324 Tests (33 neue, mit erfundenen Texten und nachgebautem Dienst, kein echter Abruf), Build, Browsertests in Chrome mit der gebauten App: neu `uebersetzung` (40 Prüfungen: Maske, Datenschutz-Hinweis, nichts gesendet vor dem Tipp, offline, Tageslimit, Abbrechen, Erfolg mit Titel, Zutaten, Schritten und Abschnittsnamen, Original unverändert, nach Neuladen da, Editor, Adresse unter „Mehr“ und nicht in der Sicherungsdatei, keine Fremdanfragen außer dem nachgebauten Dienst), dazu alle bisherigen Suiten. **Nicht geprüft:** der echte Dienst aus der App heraus (nur ein Handversuch mit fünf erfundenen Sätzen), iPhone und Safari, das Verhalten des Tageslimits im Mobilfunknetz (gilt je Netzadresse).
+
 ## 2.7.1 – 13.12.2026 – Tab „Neu“: alles Neue beginnt an einer Stelle
 
 Wunsch: Der Knopf „Neu“ im Rezepte-Tab soll weg oder auf den Import verweisen, und die manuelle Eingabe soll in der Nähe des Imports liegen, damit neue Rezepte immer an einer Stelle beginnen. Entscheidung: Tab „Neu“ statt „Import“.

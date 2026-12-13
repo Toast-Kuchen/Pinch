@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { APP_VERSION, SCHEMA_VERSION } from "@rezept/shared";
-import { deleteAllData, getState, refreshStorage, renameDevice, useApp } from "../db/store.js";
+import { APP_VERSION, MYMEMORY_DAILY_CHARS, SCHEMA_VERSION, isPlausibleEmail } from "@rezept/shared";
+import { deleteAllData, getState, refreshStorage, renameDevice, setPrefs, useApp } from "../db/store.js";
 import { Header, Icon, confirmDialog, toast, type IconName } from "../components/index.js";
 import { buildExport, download } from "../lib/backup.js";
 import { fmtBytes, isIos, isStandalone } from "../lib/format.js";
@@ -10,8 +10,12 @@ export function Settings() {
   const app = useApp();
   const [name, setName] = useState(app.device.name);
   const [busy, setBusy] = useState<string | null>(null);
+  const [email, setEmail] = useState(app.prefs.translateEmail);
+  const emailTrim = email.trim();
+  const emailOk = emailTrim === "" || isPlausibleEmail(emailTrim);
 
   useEffect(() => setName(app.device.name), [app.device.name]);
+  useEffect(() => setEmail(app.prefs.translateEmail), [app.prefs.translateEmail]);
   useEffect(() => { void refreshStorage(); }, []);
 
   const doExport = async () => {
@@ -79,6 +83,19 @@ export function Settings() {
             <strong>iPhone/iPad:</strong> Safari kann Webseiten-Daten nach etwa 7 Tagen ohne Nutzung löschen. Installiere die App deshalb über Teilen → „Zum Home-Bildschirm“ und lege Rezepte nur dort an. Sichere sie außerdem regelmäßig als Datei (siehe oben).
           </p>
         )}
+      </Section>
+
+      <Section title="Übersetzung" icon="globe">
+        <p className="muted small">„Ins Deutsche übersetzen“ in einem Rezept schickt den Text dieses Rezepts auf Tippen an den Dienst MyMemory (translated.net). Ohne Angabe erlaubt der Dienst etwa {MYMEMORY_DAILY_CHARS.anonymous.toLocaleString("de-DE")} Zeichen pro Tag (zwei bis drei Rezepte), mit einer E-Mail-Adresse etwa {MYMEMORY_DAILY_CHARS.withEmail.toLocaleString("de-DE")}.</p>
+        <div className="field">
+          <label htmlFor="tr-email">E-Mail-Adresse (freiwillig)</label>
+          <div className="row">
+            <input id="tr-email" type="email" inputMode="email" autoComplete="email" className="grow" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@beispiel.de" data-testid="translate-email" />
+            <button type="button" className="btn" disabled={!emailOk || emailTrim === app.prefs.translateEmail} onClick={() => void setPrefs({ translateEmail: emailTrim }).then(() => toast(emailTrim ? "Adresse gespeichert." : "Adresse entfernt.", "ok"))} data-testid="translate-email-save">Speichern</button>
+          </div>
+          {!emailOk && <small className="error-text">Das sieht nicht wie eine E-Mail-Adresse aus.</small>}
+          <small className="muted">Die Adresse dient dem Dienst nur als Kennung für das höhere Tageslimit. Sie liegt nur auf diesem Gerät, steht nicht in der Sicherungsdatei und wird nur beim Übersetzen mitgeschickt.</small>
+        </div>
       </Section>
 
       <Section title="Einführung" icon="tag">

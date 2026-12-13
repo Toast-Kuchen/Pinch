@@ -14,6 +14,8 @@ import { clearAutoRetry, warmUpIndexedDb } from "../lib/startup.js";
 
 export interface Prefs {
   welcomeSeen: boolean;
+  /** Freiwillige E-Mail-Adresse für den Übersetzungsdienst (höheres Tageslimit); bleibt auf dem Gerät, wird nicht exportiert */
+  translateEmail: string;
 }
 
 export interface StorageInfo {
@@ -54,7 +56,7 @@ const initial: AppState = {
   index: [],
   conflicts: [],
   storage: { persisted: null, usage: null, quota: null },
-  prefs: { welcomeSeen: false },
+  prefs: { welcomeSeen: false, translateEmail: "" },
   updateReady: false,
 };
 
@@ -183,9 +185,9 @@ export function refresh(): Promise<void> {
 async function readPrefs(): Promise<Prefs> {
   try {
     const d = await getLocal().get("_local/prefs");
-    return { welcomeSeen: !!d["welcomeSeen"] };
+    return { welcomeSeen: !!d["welcomeSeen"], translateEmail: typeof d["translateEmail"] === "string" ? d["translateEmail"] : "" };
   } catch {
-    return { welcomeSeen: false };
+    return { welcomeSeen: false, translateEmail: "" };
   }
 }
 

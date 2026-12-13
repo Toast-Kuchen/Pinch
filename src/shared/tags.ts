@@ -33,7 +33,7 @@ const DISH_RULES: [tag: string, re: RegExp][] = [
   ["Brot", /(brot|brote|baguette|ciabatta|focaccia|pumpernickel|laib)$/],
   // Eis vor Dessert (und vor Kuchen/Soße): "Joghurteis" ist Eis. "Reis" und "Milchreis" enden zwar auf "eis", sind aber keins.
   ["Eis", /(eiscreme|eistorte|eiskuchen|eiskonfekt|eisbombe|eisbecher|eiskugeln?|gelato|sorbets?|granita|semifreddo)$|(^|[^r])eis$/],
-  ["Dessert", /(dessert|pudding|mousse|tiramisu|panna|cotta|parfait|kompott|grutze|schmarrn|waffeln?|pfannkuchen|eierkuchen|crepes?|pancakes?|palatschinken|milchreis|griessbrei|griesbrei)$/],
+  ["Dessert", /(dessert|nachtisch|nachspeise|susspeise|quarkspeise|gotterspeise|pudding|mousse|tiramisu|panna|cotta|parfait|trifle|flan|brulee|zabaglione|kaltschale|kompott|grutze|schmarrn|waffeln?|pfannkuchen|eierkuchen|crepes?|pancakes?|palatschinken|milchreis|griessbrei|griesbrei)$/],
   ["Flammkuchen", /flammkuchen$/],
   ["Pizza", /(pizza|pizzen|calzone)$/],
   ["Quiche", /(quiche|quiches)$/],
@@ -60,21 +60,44 @@ const DISH_RULES: [tag: string, re: RegExp][] = [
 /** Wörter, nach denen der Titel nur noch Beilagen nennt ("Pasta MIT Pesto"): der Kern steht davor. */
 const TITLE_BREAK = new Set(["mit", "und", "an", "auf", "in", "im", "vom", "von", "aus", "nach", "zu", "dazu", "ohne", "mal"]);
 
+/**
+ * "Creme" als letztes Glied ("Zitronencreme") ist nur mit Süße ein Dessert: "Kräutercreme" ist ein Aufstrich oder
+ * Dip, "Buttercreme" ist eine Füllung, "Crème fraîche" eine Zutat. Süße = eine Zutat wie Zucker, Honig, Sirup,
+ * Schokolade oder Vanille (normalisierter Zutatenname).
+ */
+const CREME = /creme$/;
+const SWEET = /(zucker|honig|sirup|schokolade|kuvertur|vanille|agave|sussstoff|stevia|erythrit|xylit|marmelade|konfiture|karamell|krokant|nougat|marzipan|likor)/;
+
+/**
+ * Ausdrücklich genannte Gerichtsart in der BESCHREIBUNG: ein einziges Wort genügt und kommt vor die Titeltreffer
+ * ("Ein einfaches Zitronencreme-Dessert"). Bewusst nur für Wörter, die ein Rezept selbst als Art benennen; für alle
+ * anderen Gerichtsarten gilt weiter die Dreimal-Regel unten ("Dazu passt Salat" soll keinen Salat ergeben).
+ */
+const DESCRIPTION_CUES: [tag: string, re: RegExp][] = [
+  ["Dessert", /(dessert|nachtisch|nachspeise)(s|e|n)?$/],
+];
+
 function dishTags(input: TagInput): string[] {
   const titleWords = tokenize(input.title);
   const cut = titleWords.findIndex((w, i) => i > 0 && TITLE_BREAK.has(w));
   const core = cut > 0 ? titleWords.slice(0, cut) : titleWords;
+  const sweet = input.ingredients.some((ing) => SWEET.test(normalizeText(ing.name)));
+  const dessertRank = DISH_RULES.findIndex(([tag]) => tag === "Dessert");
   // Je Wort zählt nur die erste passende Regel ("Pfannkuchen" ist Dessert, nicht auch Kuchen).
   const hit = (words: string[]): string[] => {
     const ranks = new Set<number>();
-    for (const w of words) {
-      const i = DISH_RULES.findIndex(([, re]) => re.test(w));
+    words.forEach((w, k) => {
+      let i = DISH_RULES.findIndex(([, re]) => re.test(w));
+      if (i < 0 && sweet && CREME.test(w) && !w.startsWith("butter") && !/^(fraiche|fresh|double)/.test(words[k + 1] ?? "")) i = dessertRank;
       if (i >= 0) ranks.add(i);
-    }
+    });
     return [...ranks].sort((a, b) => a - b).map((i) => DISH_RULES[i]![0]);
   };
   let tags = hit(core);
   if (tags.length === 0 && core.length < titleWords.length) tags = hit(titleWords);
+  const cues = tokenize(input.description ?? "");
+  const cued = DESCRIPTION_CUES.filter(([, re]) => cues.some((w) => re.test(w))).map(([tag]) => tag);
+  if (cued.length > 0) return [...new Set([...cued, ...tags])].slice(0, 2);
   if (tags.length > 0) return tags.slice(0, 2);
 
   // Kein Treffer im Titel: aus Beschreibung und Schritten den Begriff nehmen, der mindestens dreimal vorkommt.

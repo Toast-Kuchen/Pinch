@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { searchRecipes, tagCounts, type RecipeDoc } from "@rezept/shared";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { facetTags, matchesTags, searchRecipes, type RecipeDoc } from "@rezept/shared";
 import { actions } from "../db/actions.js";
 import { useApp } from "../db/store.js";
 import { Chip, Empty, Header, Icon, IconButton, RecipeCover, toast } from "../components/index.js";
@@ -15,15 +15,14 @@ interface Filters {
   favs: boolean;
   sort: "relevance" | "az" | "recent";
   ingOpen: boolean;
-  tagsOpen: boolean;
 }
 
 /** Bleibt beim Wechsel zwischen Seiten erhalten. */
-let kept: Filters = { text: "", ingredients: [], mode: "all", tags: [], favs: false, sort: "az", ingOpen: false, tagsOpen: false };
+let kept: Filters = { text: "", ingredients: [], mode: "all", tags: [], favs: false, sort: "az", ingOpen: false };
 
 /** Aus der Rezeptansicht: die Liste mit genau diesem Schlagwort öffnen. */
 export function showTag(tag: string): void {
-  kept = { ...kept, text: "", ingredients: [], favs: false, tags: [tag], tagsOpen: true };
+  kept = { ...kept, text: "", ingredients: [], favs: false, tags: [tag] };
   navigate("/");
 }
 
@@ -39,18 +38,32 @@ export function RecipeList() {
   };
 
   const searching = f.text.trim() !== "" || f.ingredients.length > 0;
+  // Erst alle Filter außer den Schlagworten, dann die Schlagworte: So zeigt die Leiste nur noch Schlagworte,
+  // die bei den übrigen Rezepten vorkommen (Facetten).
+  const base = useMemo(
+    () => searchRecipes(app.index, { text: f.text, ingredients: f.ingredients, ingredientMode: f.mode, favoritesOnly: f.favs }),
+    [app.index, f.text, f.ingredients, f.mode, f.favs],
+  );
   const results = useMemo(() => {
-    const res = searchRecipes(app.index, {
-      text: f.text,
-      ingredients: f.ingredients,
-      ingredientMode: f.mode,
-      tags: f.tags,
-      favoritesOnly: f.favs,
-    });
+    const res = f.tags.length > 0 ? base.filter((r) => matchesTags(r.tags, f.tags)) : base;
     if (f.sort === "az") return [...res].sort((a, b) => a.recipe.title.localeCompare(b.recipe.title, "de"));
     if (f.sort === "recent") return [...res].sort((a, b) => b.recipe.updatedAt.localeCompare(a.recipe.updatedAt));
     return res;
-  }, [app.index, f.text, f.ingredients, f.mode, f.tags, f.favs, f.sort]);
+  }, [base, f.tags, f.sort]);
+  const facets = useMemo(() => facetTags(base.map((r) => r.tags), f.tags), [base, f.tags]);
+
+  // Nach dem Wählen steht das Gewählte vorn: die Leiste dorthin schieben, damit es nicht aus dem Bild wandert.
+  const bar = useRef<HTMLDivElement>(null);
+  const lastTags = useRef(f.tags.join("|"));
+  useEffect(() => {
+    const now = f.tags.join("|");
+    if (now === lastTags.current) return;
+    lastTags.current = now;
+    const el = bar.current;
+    if (!el) return;
+    const first = el.querySelector<HTMLElement>("[data-first-tag]");
+    el.scrollTo?.({ left: first ? Math.max(0, first.offsetLeft - 12) : 0, behavior: "smooth" });
+  }, [f.tags]);
 
   const addIngredient = () => {
     const parts = ingInput.split(/[,;\n]/).map((s) => s.trim()).filter(Boolean);
@@ -59,7 +72,6 @@ export function RecipeList() {
     setIngInput("");
   };
   const anyFilter = searching || f.tags.length > 0 || f.favs;
-  const allTags = useMemo(() => tagCounts(app.index.map((e) => e.tags)), [app.index]);
   const total = app.recipes.length;
 
   return (
@@ -95,32 +107,22 @@ export function RecipeList() {
             />
           </div>
 
-          <div className="filters" role="group" aria-label="Filter">
+          <div className="filters" role="group" aria-label="Filter und Schlagworte" ref={bar} data-testid="filters">
             <Chip active={f.favs} onClick={() => update({ favs: !f.favs })} testId="chip-favs">♥ Favoriten</Chip>
             <Chip active={f.ingOpen || f.ingredients.length > 0} onClick={() => update({ ingOpen: !f.ingOpen })} testId="chip-ingredients">Zutaten-Suche{f.ingredients.length ? ` (${f.ingredients.length})` : ""}</Chip>
-            {allTags.length > 0 && (
-              <Chip active={f.tagsOpen || f.tags.length > 0} onClick={() => update({ tagsOpen: !f.tagsOpen })} testId="chip-tags">Schlagworte{f.tags.length ? ` (${f.tags.length})` : ""}</Chip>
-            )}
+            {facets.length > 0 && <span className="filters-sep" aria-hidden="true" />}
+            {facets.map(({ tag, count, selected }, i) => (
+              <span key={tag} className="filters-tag" {...(i === 0 && selected ? { "data-first-tag": "" } : {})}>
+                <Chip
+                  active={selected}
+                  onClick={() => update({ tags: selected ? f.tags.filter((x) => x !== tag) : [...f.tags, tag] })}
+                  testId={`tag-${tag}`}
+                >
+                  {selected ? `✕ ${tag}` : <>{tag}<span className="chip-count">{count}</span></>}
+                </Chip>
+              </span>
+            ))}
           </div>
-
-          {(f.tagsOpen || f.tags.length > 0) && allTags.length > 0 && (
-            <section className="card tag-filter" aria-label="Nach Schlagworten filtern" data-testid="tag-filter">
-              <p className="muted small">Pinch vergibt Schlagworte selbst, aus Titel, Zutaten, Schritten und Zeiten. Mehrere gewählte müssen alle passen.</p>
-              <div className="chips">
-                {allTags.map(({ tag, count }) => (
-                  <Chip
-                    key={tag}
-                    active={f.tags.includes(tag)}
-                    onClick={() => update({ tags: f.tags.includes(tag) ? f.tags.filter((x) => x !== tag) : [...f.tags, tag] })}
-                    testId={`tag-${tag}`}
-                  >
-                    {tag}<span className="chip-count">{count}</span>
-                  </Chip>
-                ))}
-              </div>
-              {f.tags.length > 0 && <button type="button" className="btn small-btn" onClick={() => update({ tags: [] })}>Auswahl aufheben</button>}
-            </section>
-          )}
 
           {(f.ingOpen || f.ingredients.length > 0) && (
             <section className="card ing-search" aria-label="Suche nach Zutaten">

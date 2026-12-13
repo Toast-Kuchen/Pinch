@@ -6,6 +6,7 @@ function mk(title: string, ings: string[], opts: Partial<RecipeDoc> = {}): Recip
   const r = emptyRecipe("dev");
   r.title = title;
   r.ingredients = ings.map((n, i) => ({ id: `i${i}`, amount: 1, unit: null, name: n }));
+  r.steps = [{ id: "s0", text: "Alles zubereiten." }]; // damit „Einfach“ vergeben werden kann
   return Object.assign(r, opts);
 }
 const cat: CategoryDoc = { _id: "category:1", type: "category", name: "Kuchen", sortOrder: 1, schemaVersion: 1, createdAt: "", updatedAt: "", updatedBy: "d" };
@@ -51,31 +52,31 @@ describe("Suche", () => {
     expect(titles({ favoritesOnly: true })).toEqual(["Spaghetti Carbonara"]);
     expect(titles({ favoritesOnly: true, text: "kuchen" })).toEqual([]);
   });
-  it("Schlagwort-Filter: berechnete und alte Kategorien, alle müssen passen, vegan gilt auch als vegetarisch", () => {
-    expect(titles({ tags: ["Suppe"] })).toEqual(["Tomatensuppe"]);
-    expect(titles({ tags: ["suppe", "vegetarisch"] })).toEqual(["Tomatensuppe"]);
-    expect(titles({ tags: ["Suppe", "Pasta"] })).toEqual([]);
-    expect(titles({ tags: ["Kuchen"] })).toEqual(["Apfelkuchen"]);
-    expect(titles({ tags: ["vegetarisch"] })).toContain("Reispfanne");
-    expect(titles({ tags: ["vegan"] })).toEqual(["Reispfanne"]);
+  it("Schlagwort-Filter: berechnete Schlagworte des festen Sets, alle müssen passen, alte Namen gelten weiter", () => {
+    expect(titles({ tags: ["Eintopf & Suppe"] })).toEqual(["Tomatensuppe"]);
+    expect(titles({ tags: ["eintopf & suppe", "Einfach"] })).toEqual(["Tomatensuppe"]);
+    expect(titles({ tags: ["Eintopf & Suppe", "Pasta & Reis"] })).toEqual([]);
+    expect(titles({ tags: ["Kuchen & Gebäck"] })).toEqual(["Apfelkuchen"]);
+    expect(titles({ tags: ["Pasta & Reis"] }).sort()).toEqual(["Reispfanne", "Spaghetti Carbonara"]);
+    expect(titles({ tags: ["Einfach"] })).toContain("Reispfanne");
   });
-  it("eigene und entfernte Schlagworte wirken in Filter und Freitext", () => {
+  it("eigene und entfernte Schlagworte wirken in Filter und Freitext; Wörter außerhalb des Sets nur in der Suche", () => {
     const edited = [
-      mk("Tomatensuppe", ["Tomaten", "Zwiebeln", "Sahne"], { extraTags: ["Familienklassiker"], hiddenTags: ["Suppe"] }),
+      mk("Tomatensuppe", ["Tomaten", "Zwiebeln", "Sahne"], { extraTags: ["Familienklassiker", "Hauptgericht"], hiddenTags: ["Suppe"] }),
       mk("Linsensuppe", ["Linsen", "Zwiebeln", "Möhren"]),
     ];
     const idx = buildIndex(edited, [], []);
     const t = (q: Parameters<typeof searchRecipes>[1]) => searchRecipes(idx, q).map((r) => r.recipe.title);
-    expect(t({ tags: ["Familienklassiker"] })).toEqual(["Tomatensuppe"]);
-    expect(t({ tags: ["familienklassiker", "vegetarisch"] })).toEqual(["Tomatensuppe"]);
-    expect(t({ tags: ["Suppe"] })).toEqual(["Linsensuppe"]); // entfernt = nicht mehr unter „Suppe“
-    expect(t({ text: "familienklassiker" })).toEqual(["Tomatensuppe"]);
-    expect(searchRecipes(idx, { text: "tomatensuppe" })[0]?.tags[0]).toBe("Familienklassiker");
+    expect(t({ tags: ["Hauptgericht"] })).toEqual(["Tomatensuppe"]);
+    expect(t({ tags: ["Eintopf & Suppe"] })).toEqual(["Linsensuppe"]); // „Suppe“ entfernt = nicht mehr unter „Eintopf & Suppe“
+    expect(t({ tags: ["Familienklassiker"] })).toEqual([]); // kein Schlagwort des Sets, kein Filter
+    expect(t({ text: "familienklassiker" })).toEqual(["Tomatensuppe"]); // aber über die Suche zu finden
+    expect(searchRecipes(idx, { text: "tomatensuppe" })[0]?.tags).toEqual(["Hauptgericht", "Einfach"]);
   });
   it("Schlagwörter stehen im Index und im Ergebnis, auch im Freitext auffindbar", () => {
-    expect(searchRecipes(index, { text: "carbonara" })[0]?.tags).toContain("Pasta");
+    expect(searchRecipes(index, { text: "carbonara" })[0]?.tags).toContain("Pasta & Reis");
     expect(titles({ text: "suppe" })).toContain("Tomatensuppe");
-    expect(titles({ text: "vegan" })).toEqual(["Reispfanne"]);
+    expect(titles({ text: "einfach" })).toHaveLength(4); // das Schlagwort wird auch im Freitext gefunden
   });
   it("Kategoriename im Freitext", () => {
     expect(titles({ text: "kuchen" })).toEqual(["Apfelkuchen"]);

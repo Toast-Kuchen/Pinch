@@ -2,7 +2,7 @@
  * Offline-Suche: läuft vollständig im Speicher auf der lokalen Rezeptkopie.
  */
 import type { CategoryDoc, RecipeDoc, TranslationDoc } from "./model.js";
-import { expandTags, recipeTags } from "./tags.js";
+import { expandTags, freeTags, recipeTags } from "./tags.js";
 import { normalizeText, stem, tokenize } from "./text.js";
 
 export interface IndexEntry {
@@ -12,11 +12,11 @@ export interface IndexEntry {
   haystack: string; // Beschreibung, Notizen, Quelle (normalisiert)
   ingredientWords: string[][]; // je Zutat: Wörter (normalisiert)
   ingredientNames: string[]; // Originalnamen
-  /** Schlagworte (alte Kategorien zuerst, dann berechnete), wie angezeigt */
+  /** Schlagworte des festen Sets (Gerichtsart, Eigenschaften), wie angezeigt */
   tags: string[];
-  /** Schlagworte normalisiert, zum Suchen */
+  /** Schlagworte plus Wörter außerhalb des Sets (alte Kategorien, frühere eigene Schlagworte), normalisiert, zum Suchen */
   tagText: string;
-  /** Schlagworte mit Folgerung ("vegan" gilt auch als "vegetarisch"), normalisiert, zum Filtern */
+  /** Schlagworte mit Folgerung ("Eis" gilt auch als "Dessert & Creme"), normalisiert, zum Filtern */
   tagKeys: Set<string>;
   translationTitle: string; // normalisiert
   translationText: string; // normalisiert
@@ -58,6 +58,7 @@ export function buildIndex(
   return recipes.map((r) => {
     const trs = trByRecipe.get(r._id) ?? [];
     const tags = recipeTags(r, categories);
+    const free = freeTags(r, categories);
     return {
       id: r._id,
       recipe: r,
@@ -66,7 +67,7 @@ export function buildIndex(
       ingredientWords: r.ingredients.map((i) => tokenize(i.name)),
       ingredientNames: r.ingredients.map((i) => i.name),
       tags,
-      tagText: normalizeText(tags.join(" ")),
+      tagText: normalizeText([...tags, ...free].join(" ")),
       tagKeys: new Set(expandTags(tags).map((t) => normalizeText(t))),
       translationTitle: normalizeText(trs.map((t) => t.title).join(" ")),
       translationText: normalizeText(trs.flatMap((t) => [t.description, ...t.ingredients.map((i) => i.name)]).join(" ")),

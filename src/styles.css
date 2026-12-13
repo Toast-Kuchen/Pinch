@@ -131,7 +131,7 @@ ul.banner { display: block; padding-left: 28px; list-style: disc; }
 
 /* Chips, Segment, Tabs */
 .chips, .filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
-.filters { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+.filters { position: relative; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
 .filters::-webkit-scrollbar { display: none; }
 .chip { display: inline-flex; align-items: center; flex: none; border: 1px solid var(--border); border-radius: 999px; background: var(--card); }
 .chip.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
@@ -139,7 +139,9 @@ ul.banner { display: block; padding-left: 28px; list-style: disc; }
 .chip-x { padding: 7px 8px 7px 0; }
 span.chip-main { cursor: default; }
 .chip-count { margin-left: 6px; font-size: .8rem; opacity: .65; }
-.tag-filter .chips { margin: 10px 0 4px; }
+.filters-tag { display: inline-flex; flex: none; }
+.filters-sep { flex: none; width: 1px; align-self: stretch; margin: 6px 2px; background: var(--border); }
+.filters .chip-main { min-height: 44px; }
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
 .seg button { border: 0; background: var(--card); color: var(--text); font: inherit; font-size: .9rem; padding: 8px 12px; min-height: 40px; cursor: pointer; }
 .seg button.on { background: var(--accent); color: var(--accent-text); font-weight: 600; }
@@ -319,8 +321,5 @@ div.recipe-ph { display: flex; align-items: center; justify-content: center; ove
 .import-pick .btn svg, .crop-tools .btn svg, .crop-foot .btn svg { flex: none; }
 .ai-card h2 { margin-top: 4px; }
 .imp-item .imp-main span { display: block; }
-.tag-add { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
-.tag-add input { flex: 1; min-width: 0; }
-.tag-add .btn { flex: none; min-height: 44px; }
 .tag-edit .chip-main, .tag-edit .chip-x { min-height: 44px; }
 .tag-edit .chip-x { min-width: 44px; padding: 0 12px 0 4px; justify-content: center; }

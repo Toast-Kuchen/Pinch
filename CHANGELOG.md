@@ -1,5 +1,16 @@
 # Änderungsprotokoll
 
+## 2.6.2 – 13.12.2026 – Formular: Abschnitte der Schritte ansehen und ändern
+
+Wunsch: Der offene Punkt aus 2.6.1: Rezepte mit mehreren Teilen (Vorteig, Hauptteig …) haben Abschnitte bei den Schritten, das Formular zeigte sie aber nicht und ließ sie nicht ändern.
+
+- **Neu:** Jeder Schritt hat im Formular den Knopf „…“ (Abschnitt). Er öffnet ein Feld „Abschnitt (z. B. Für den Teig)“. Schritte, die schon einen Abschnitt haben, starten mit offenem Feld, alle anderen zu. Wer den Text löscht, behält das Feld (Zustand `stepMore`, wie bei den Zutaten, Regel 12).
+- **Neue Schritte** übernehmen den Abschnitt des letzten Schritts und zeigen das Feld offen, so lässt sich ein Teil Schritt für Schritt weiterschreiben.
+- **Verschieben:** Hoch und Runter nehmen den Abschnitt mit dem Schritt mit.
+- **Speichern:** Ein leerer Abschnitt wird weggelassen (kein `"group": ""` in Datei und Export). Entwurf wiederherstellen öffnet die Felder der Schritte mit Abschnitt.
+- **Daten:** Keine Änderung am Datenmodell (`group` an Schritten gab es schon), keine Migration, `SCHEMA_VERSION` bleibt.
+- Teststand: Typprüfung, 286 Tests (keine neuen), Build, Browsertest in Chrome mit der gebauten App (15 Prüfungen: Feld offen und zu, Leeren und Neu-Eintippen, Verschieben, Erben, Ansicht mit Überschriften, Neuöffnen, Export ohne leere Abschnitte, Entwurf), dazu die bisherigen Browsertests. Nicht geprüft: echtes iPhone, Safari.
+
 ## 2.6.1 – 13.12.2026 – Formular: Hoch, Runter und „…“ funktionieren, das Abschnittsfeld bleibt
 
 Meldung: Die drei Knöpfe unter den Zutaten (nach oben, nach unten, „…“) taten nichts, und das Feld für Hinweis und Abschnitt verschwand, sobald man den Text darin löschte.

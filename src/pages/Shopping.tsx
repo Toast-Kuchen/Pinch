@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
-import { UNITS, formatAmount, formatQuantity, mergeDrafts, parseIngredientLine, parseQuantityPrefix, type ShopItemDoc } from "@rezept/shared";
+import { AISLES, OTHER_AISLE, UNITS, aisleKey, aisleOf, formatAmount, formatQuantity, groupByAisle, isAisle, mergeDrafts, parseIngredientLine, parseQuantityPrefix, type ShopItemDoc } from "@rezept/shared";
 import { actions } from "../db/actions.js";
-import { useApp } from "../db/store.js";
+import { setPrefs, useApp } from "../db/store.js";
 import { Empty, Header, Icon, IconButton, Sheet, confirmDialog, toast } from "../components/index.js";
 import { href } from "../lib/router.js";
 
@@ -14,6 +14,8 @@ export function Shopping() {
   const [menu, setMenu] = useState(false);
   const open = useMemo(() => app.shop.filter((i) => !i.checked), [app.shop]);
   const done = useMemo(() => app.shop.filter((i) => i.checked), [app.shop]);
+  const memory = app.prefs.aisleMemory;
+  const groups = useMemo(() => groupByAisle(open, memory), [open, memory]);
   const dupes = open.length - mergeDrafts(open.map((i) => ({ name: i.name, amount: i.amount, unit: i.unit, recipeRefs: i.recipeRefs }))).length;
 
   const add = async () => {
@@ -29,7 +31,8 @@ export function Shopping() {
   };
 
   const share = async () => {
-    const text = ["Einkaufsliste", ...open.map((i) => `- ${label(i)}`)].join("\n");
+    const lines = groups.flatMap((g) => ["", `${g.aisle}:`, ...g.items.map((i) => `- ${label(i)}`)]);
+    const text = ["Einkaufsliste", ...lines].join("\n");
     try {
       if (navigator.share) await navigator.share({ title: "Einkaufsliste", text });
       else {
@@ -103,7 +106,15 @@ export function Shopping() {
         </Empty>
       ) : (
         <>
-          <ul className="shop-list" data-testid="shop-open">{open.map(row)}</ul>
+          <div data-testid="shop-open">
+            {groups.length === 0 && <p className="muted">Alles abgehakt.</p>}
+            {groups.map((g) => (
+              <section key={g.aisle} className="aisle" data-testid="aisle" aria-label={g.aisle}>
+                <h2 className="aisle-head">{g.aisle}<span className="muted small"> {g.items.length}</span></h2>
+                <ul className="shop-list">{g.items.map(row)}</ul>
+              </section>
+            ))}
+          </div>
           {done.length > 0 && (
             <>
               <div className="row between"><h2>Erledigt</h2><button type="button" className="btn ghost small-btn" onClick={() => void clearDone()}>Entfernen</button></div>
@@ -112,17 +123,21 @@ export function Shopping() {
           )}
         </>
       )}
-      {edit && <ShopEdit item={edit} onClose={() => setEdit(null)} />}
+      {edit && <ShopEdit item={edit} memory={memory} onClose={() => setEdit(null)} />}
     </div>
   );
 }
 
-function ShopEdit({ item, onClose }: { item: ShopItemDoc; onClose: () => void }) {
+function ShopEdit({ item, memory, onClose }: { item: ShopItemDoc; memory: Record<string, string>; onClose: () => void }) {
   const [name, setName] = useState(item.name);
   const [amount, setAmount] = useState(item.amount === null ? "" : formatAmount(item.amount));
   const [unit, setUnit] = useState(item.unit ?? "");
   const [note, setNote] = useState(item.note ?? "");
+  // "" = automatisch; sonst eine Kategorie (auch „Sonstiges“ ist wählbar)
+  const remembered = memory[aisleKey(item.name)];
+  const [aisle, setAisle] = useState(isAisle(remembered) || remembered === OTHER_AISLE ? remembered : "");
   const [err, setErr] = useState<string | null>(null);
+  const auto = aisleOf(name, note) ?? OTHER_AISLE;
 
   const save = async () => {
     if (!name.trim()) return setErr("Bitte einen Namen eingeben.");
@@ -133,6 +148,14 @@ function ShopEdit({ item, onClose }: { item: ShopItemDoc; onClose: () => void })
       a = p.amount;
     }
     await actions.editShopItem(item._id, { name: name.trim(), amount: a, unit: unit || null, note: note.trim() });
+    // Die Wahl gilt für diese Zutat auch bei künftigen Einträgen (nur auf diesem Gerät)
+    const key = aisleKey(name.trim());
+    const old = aisleKey(item.name);
+    const next = { ...memory };
+    if (old !== key) delete next[old];
+    if (aisle) next[key] = aisle;
+    else delete next[key];
+    if (JSON.stringify(next) !== JSON.stringify(memory)) await setPrefs({ aisleMemory: next });
     onClose();
   };
   const remove = async () => {
@@ -153,6 +176,14 @@ function ShopEdit({ item, onClose }: { item: ShopItemDoc; onClose: () => void })
       </div>
       <div className="field"><label htmlFor="se-n">Name</label><input id="se-n" value={name} onChange={(e) => setName(e.target.value)} /></div>
       <div className="field"><label htmlFor="se-no">Notiz</label><input id="se-no" value={note} onChange={(e) => setNote(e.target.value)} /></div>
+      <div className="field">
+        <label htmlFor="se-k">Kategorie</label>
+        <select id="se-k" value={aisle} onChange={(e) => setAisle(e.target.value)}>
+          <option value="">Automatisch ({auto})</option>
+          {[...AISLES, OTHER_AISLE].map((a) => <option key={a} value={a}>{a}</option>)}
+        </select>
+        <p className="muted small">Deine Wahl merkt sich Pinch für diese Zutat auf diesem Gerät.</p>
+      </div>
       {err && <p className="error-text" role="alert">{err}</p>}
       <div className="row between">
         <button type="button" className="btn danger-outline" onClick={() => void remove()}>Entfernen</button>

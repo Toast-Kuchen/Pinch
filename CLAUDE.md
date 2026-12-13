@@ -2,7 +2,7 @@
 
 Private Rezeptsammlung als installierbare Web-App (PWA), offline-first, iPhone zuerst, deutsche Oberfläche.
 Live: https://toast-kuchen.github.io/Pinch/ (GitHub Pages aus `main`, per GitHub Actions gebaut; öffentliches Repo – keine Geheimnisse committen).
-Version 2.6.1 (`APP_VERSION` in `src/shared/index.ts`, `version` in `package.json`).
+Version 2.6.2 (`APP_VERSION` in `src/shared/index.ts`, `version` in `package.json`).
 
 ## Ziel und Stand
 
@@ -52,7 +52,7 @@ Version 2.6.1 (`APP_VERSION` in `src/shared/index.ts`, `version` in `package.jso
 9. **Start nicht ohne Diagnose:** Der Startbildschirm (`src/pages/Splash.tsx`, `src/lib/startup.ts`) zeigt nach 6 s den hängenden Startschritt und eine Selbstprüfung von IndexedDB, nach 12 s lädt er einmal neu. Auf dem iPhone blieb der Start bei „Rezepte werden geöffnet …“ hängen (12.12.2026, Ursache offen). Neue Startschritte in `init()` (`src/db/store.ts`) immer mit `startStep` benennen und nichts vor `ready` einbauen, das ohne Zeitlimit auf das Netz oder den Browser wartet.
 10. **Texterkennung nur mit lokalen Pfaden:** Tesseract bekommt immer `workerPath`, `corePath`, `langPath` aus `vendorUrl()` (sonst lädt es von einem CDN). Die `.wasm`-Datei muss im selben Ordner wie der Kern liegen. `public/vendor/` nicht einchecken (wird erzeugt), Paketversionen in `package.json` fest eingetragen lassen.
 11. **Knöpfe in Formularen:** Ein `<button>` ohne `type` ist in einem `<form>` ein Absende-Knopf. Im Rezeptformular haben „Nach oben“, „Nach unten“ und „…“ deshalb bis 2.6.0 bei jedem Tippen das Rezept gespeichert (ohne die Änderung) und das Formular geschlossen. Jeder Knopf, der ein Formular erreichen kann, bekommt `type="button"` (`IconButton`, `Stepper`, Zurück-Knopf und Bestätigungsdialog in `src/components/ui.tsx` haben es fest); nur der Speichern-Knopf ist `type="submit"`. `test/buttons.test.ts` prüft das für `src/components/`, `ImagePicker.tsx` und jede Datei mit `<form`.
-12. **Zusatzfelder nicht am Inhalt aufhängen:** Ein Eingabefeld, das nur bei Inhalt sichtbar ist, verschwindet mit dem letzten gelöschten Zeichen (so war es bei „Hinweis und Abschnitt“ einer Zutat bis 2.6.1). Die Sichtbarkeit gehört in einen eigenen Zustand (`more` in `RecipeForm.tsx`: Zeilen mit Inhalt starten offen, Anlegen, „Liste einfügen“ und Entwurf wiederherstellen tragen ihre Zeilen ein, „…“ klappt auf und zu). **Offen:** Die Schritte haben ein Feld `group` (aus Rezepten mit mehreren Teilen), das das Formular weder zeigt noch ändern lässt; es bleibt beim Speichern erhalten.
+12. **Zusatzfelder nicht am Inhalt aufhängen:** Ein Eingabefeld, das nur bei Inhalt sichtbar ist, verschwindet mit dem letzten gelöschten Zeichen (so war es bei „Hinweis und Abschnitt“ einer Zutat bis 2.6.1). Die Sichtbarkeit gehört in einen eigenen Zustand (`more` in `RecipeForm.tsx`: Zeilen mit Inhalt starten offen, Anlegen, „Liste einfügen“ und Entwurf wiederherstellen tragen ihre Zeilen ein, „…“ klappt auf und zu). Das gilt auch für den Abschnitt der Schritte (seit 2.6.2, Zustand `stepMore`): „…“ je Schritt öffnet das Feld „Abschnitt“, ein neuer Schritt erbt den Abschnitt des letzten, leere Abschnitte werden beim Speichern weggelassen (kein `"group": ""`).
 
 ## Starten und prüfen
 

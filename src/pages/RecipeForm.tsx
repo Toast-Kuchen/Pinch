@@ -35,9 +35,10 @@ export interface RecipeFormProps {
 const amountText = (i: Pick<Ingredient, "amount" | "amountMax">): string =>
   i.amount === null ? "" : i.amountMax != null && i.amountMax !== i.amount ? `${formatAmount(i.amount)}–${formatAmount(i.amountMax)}` : formatAmount(i.amount);
 
-/** Hat die Zutat einen Hinweis oder Abschnitt? Solche Zeilen starten mit offenem Zusatzfeld. */
-const hasExtra = (i: Pick<Ingredient, "note" | "group">): boolean => !!(i.note || i.group);
-const withExtras = (open: Set<string>, list: Ingredient[]): Set<string> => {
+/** Hat die Zeile (Zutat oder Schritt) einen Hinweis oder Abschnitt? Solche Zeilen starten mit offenem Zusatzfeld. */
+type Extras = { id: string; note?: string; group?: string };
+const hasExtra = (i: Pick<Extras, "note" | "group">): boolean => !!(i.note || i.group);
+const withExtras = (open: Set<string>, list: Extras[]): Set<string> => {
   const x = new Set(open);
   for (const i of list) if (hasExtra(i)) x.add(i.id);
   return x;
@@ -66,6 +67,7 @@ export function RecipeForm(props: RecipeFormProps) {
   // Zeilen mit offenem Feld für Hinweis und Abschnitt. Eine Zeile bleibt offen, auch wenn man den Text darin ganz löscht
   // (früher hing das Feld am Inhalt und verschwand mit dem letzten Zeichen).
   const [more, setMore] = useState<Set<string>>(() => withExtras(new Set(), initial.ingredients));
+  const [stepMore, setStepMore] = useState<Set<string>>(() => withExtras(new Set(), initial.steps));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [offerRestore, setOfferRestore] = useState<{ savedAt: string; recipe: RecipeDoc } | null>(null);
@@ -136,7 +138,12 @@ export function RecipeForm(props: RecipeFormProps) {
     setTexts((t) => ({ ...t, [ing.id]: "" }));
     setMore((m) => withExtras(m, [ing]));
   };
-  const addStepRow = () => setR((x) => ({ ...x, steps: [...x.steps, { id: newItemId(), text: "" }] }));
+  const addStepRow = () => {
+    const last = r.steps[r.steps.length - 1];
+    const step: Step = { id: newItemId(), text: "", ...(last?.group ? { group: last.group } : {}) };
+    setR((x) => ({ ...x, steps: [...x.steps, step] }));
+    setStepMore((m) => withExtras(m, [step]));
+  };
 
   const applyBulkIngredients = () => {
     const rows: Ingredient[] = [];
@@ -272,6 +279,7 @@ export function RecipeForm(props: RecipeFormProps) {
     setTexts(Object.fromEntries(d.ingredients.map((i) => [i.id, amountText(i)])));
     setEdited(new Set());
     setMore((m) => withExtras(m, d.ingredients));
+    setStepMore((m) => withExtras(m, d.steps));
     setOfferRestore(null);
   };
 
@@ -425,8 +433,14 @@ export function RecipeForm(props: RecipeFormProps) {
             <div className="row-tools">
               <IconButton icon="up" label="Nach oben" size={18} disabled={n === 0} onClick={() => set("steps", move(r.steps, n, -1))} />
               <IconButton icon="down" label="Nach unten" size={18} disabled={n === r.steps.length - 1} onClick={() => set("steps", move(r.steps, n, 1))} />
+              <IconButton icon="more" label="Abschnitt" size={18} active={stepMore.has(s.id)} onClick={() => setStepMore((m) => { const x = new Set(m); if (x.has(s.id)) x.delete(s.id); else x.add(s.id); return x; })} />
               <IconButton icon="trash" label={`Schritt ${n + 1} entfernen`} size={18} onClick={() => set("steps", r.steps.filter((x) => x.id !== s.id))} />
             </div>
+            {stepMore.has(s.id) && (
+              <div className="step-more">
+                <input aria-label={`Abschnitt Schritt ${n + 1}`} placeholder="Abschnitt (z. B. Für den Teig)" value={s.group ?? ""} onChange={(e) => setStep(s.id, { group: e.target.value })} />
+              </div>
+            )}
           </div>
         ))}
         <button type="button" className="btn" onClick={addStepRow} data-testid="add-step"><Icon name="plus" size={18} /> Schritt</button>

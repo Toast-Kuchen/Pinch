@@ -114,7 +114,12 @@ export function Sheet({ title, onClose, children, wide }: { title: string; onClo
   );
 }
 
-export function Header({ title, back, actions, sub }: { title: ReactNode; back?: string | (() => void); actions?: ReactNode; sub?: ReactNode }) {
+/**
+ * `menu`: das aufklappbare Menü („…“). Es gehört **in** den Kopf: Der Kopf klebt beim Scrollen oben (sticky),
+ * und nur ein Menü darin wandert mit. Als Geschwister hinter dem Kopf blieb es am Seitenanfang stehen und lag
+ * bei einer gescrollten Seite außerhalb des Bildschirms (Menü „tat nichts“, Woche-Seite 18.12.2026).
+ */
+export function Header({ title, back, actions, sub, menu }: { title: ReactNode; back?: string | (() => void); actions?: ReactNode; sub?: ReactNode; menu?: ReactNode }) {
   return (
     <header className="page-head">
       {back !== undefined &&
@@ -132,6 +137,7 @@ export function Header({ title, back, actions, sub }: { title: ReactNode; back?:
         {sub && <div className="muted small">{sub}</div>}
       </div>
       {actions}
+      {menu}
     </header>
   );
 }

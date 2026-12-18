@@ -173,16 +173,16 @@ export function RecipeView({ id }: { id: string }) {
             <IconButton icon="more" label="Weitere Aktionen" onClick={() => setMenu((m) => !m)} />
           </>
         }
+        menu={menu && (
+          <div className="menu" role="menu" onClick={() => setMenu(false)}>
+            <button role="menuitem" onClick={() => void share()}><Icon name="share" size={18} /> Teilen / Kopieren</button>
+            <button role="menuitem" onClick={() => void print(false)} data-testid="print"><Icon name="file" size={18} /> Drucken</button>
+            <button role="menuitem" onClick={() => void print(true)} data-testid="print-pdf"><Icon name="file" size={18} /> Als PDF teilen</button>
+            <button role="menuitem" onClick={() => void duplicate()}><Icon name="plus" size={18} /> Kopie anlegen</button>
+            <button role="menuitem" className="danger-text" onClick={() => void remove()}><Icon name="trash" size={18} /> Löschen</button>
+          </div>
+        )}
       />
-      {menu && (
-        <div className="menu" role="menu" onClick={() => setMenu(false)}>
-          <button role="menuitem" onClick={() => void share()}><Icon name="share" size={18} /> Teilen / Kopieren</button>
-          <button role="menuitem" onClick={() => void print(false)} data-testid="print"><Icon name="file" size={18} /> Drucken</button>
-          <button role="menuitem" onClick={() => void print(true)} data-testid="print-pdf"><Icon name="file" size={18} /> Als PDF teilen</button>
-          <button role="menuitem" onClick={() => void duplicate()}><Icon name="plus" size={18} /> Kopie anlegen</button>
-          <button role="menuitem" className="danger-text" onClick={() => void remove()}><Icon name="trash" size={18} /> Löschen</button>
-        </div>
-      )}
 
       {imageIds.length === 0 && (
         <div className="no-image" data-testid="no-image">

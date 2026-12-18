@@ -1,5 +1,14 @@
 # Änderungsprotokoll
 
+## 2.11.0 – 18.12.2026 – Essensplan teilen, Menü-Fehler behoben
+
+Meldung (18.12.2026, mit Bildschirmfoto): Das Menü „…“ oben rechts auf der Seite „Woche“ führt keine Aktion aus. Gewünscht: den Essensplan der Woche teilen können, als PDF oder über die Teilen-Funktion.
+
+- **Fehler behoben (Menü „…“ tat nichts):** Das Menü öffnete sich, lag aber außerhalb des Bildschirms. Der Kopf der Seite klebt beim Scrollen oben, das Menü stand als Geschwister dahinter und blieb am Seitenanfang zurück; die Woche-Seite scrollt beim Öffnen zum heutigen Tag, deshalb war es dort immer weg. Gemessen vor der Reparatur: Menü bei y = −608 px. Das Menü sitzt jetzt **im** Kopf (`Header` mit Eigenschaft `menu`) und wandert mit. **Gleiche Ursache, gleiche Reparatur** in der Einkaufsliste („Abgehakte entfernen“, „Doppelte zusammenführen“) und in der Rezeptansicht (Teilen, Drucken, Kopie, Löschen), wo es bei gescrollter Seite ebenfalls nicht zu sehen war.
+- **Essensplan teilen:** Im Menü der Wochenseite stehen jetzt „Teilen / Kopieren“ (Text über das Teilen-Menü des Telefons, sonst in die Zwischenablage), „Als PDF teilen oder drucken“ (PDF über das Teilen-Menü, dort steht auf dem iPhone „Drucken“ und „In Dateien sichern“; sonst Download) und wie bisher „Woche leeren“. Geteilt wird die **angezeigte** Woche. Bei einer leeren Woche sind die Einträge gesperrt.
+- **Inhalt:** alle sieben Tage mit Frühstück, Mittag und Abend (nur belegte Mahlzeiten); Tage ohne Gericht stehen als „Nichts geplant“ da, damit man „nicht geplant“ von „vergessen“ unterscheidet. Bei einem Rezept steht der aktuelle Titel, ein Hinweis steht in Klammern. Das PDF (A4, nur Text, ohne Bilder) passt mit einer vollen Woche auf eine Seite und heißt z. B. „Essensplan KW 51 2026.pdf“.
+- Teststand: Typprüfung, 651 Unit-Tests (neu: 15 für Text, PDF, Dateinamen und Jahreswechsel), Build, Browsertests in Chrome mit der gebauten App: neu `woche-teilen` (34 Prüfungen: Menü im Bild bei gescrollter Seite und mit dem Kopf wandernd, Text und PDF über ein nachgebautes Teilen-Menü, Zwischenablage und Download ohne Teilen-Menü, Abbruch ohne Fehlermeldung, Fehlermeldung bei Fehlschlag, leere und andere Woche, Menü in Einkaufsliste und Rezeptansicht bei gescrollter Seite) und alle bisherigen Suiten. Das erzeugte PDF wurde mit `qpdf --check` geprüft, mit `pdftotext` gelesen und mit `pdftoppm` angesehen. **Nicht geprüft:** das Teilen-Menü auf einem echten iPhone (nur nachgebaut), das Aussehen des PDF beim Drucken auf Papier.
+
 ## 2.10.0 – 13.12.2026 – Einkaufsliste nach Kategorien, Zutatenzeile, Abschnitte, Drucken
 
 Wünsche (13.12.2026): Die Einkaufsliste soll die eigenen neun Kategorien nutzen und die Zutaten selbst zuordnen; im Formular (Rezept bearbeiten, Import prüfen) soll die Symbolleiste unter den Feldern „Hinweis“ und „Abschnitt“ stehen; Schritte ohne Abschnitt dürfen nicht dem vorigen Abschnitt zugeschlagen aussehen; und Drucken tat in der App nichts.

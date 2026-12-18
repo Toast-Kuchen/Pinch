@@ -80,13 +80,13 @@ export function Shopping() {
             <IconButton icon="more" label="Weitere Aktionen" onClick={() => setMenu((m) => !m)} />
           </>
         }
+        menu={menu && (
+          <div className="menu" role="menu" onClick={() => setMenu(false)}>
+            <button type="button" role="menuitem" disabled={done.length === 0} onClick={() => void clearDone()}><Icon name="trash" size={18} /> Abgehakte entfernen</button>
+            <button type="button" role="menuitem" disabled={dupes === 0} onClick={() => void merge()}><Icon name="refresh" size={18} /> Doppelte zusammenführen</button>
+          </div>
+        )}
       />
-      {menu && (
-        <div className="menu" role="menu" onClick={() => setMenu(false)}>
-          <button type="button" role="menuitem" disabled={done.length === 0} onClick={() => void clearDone()}><Icon name="trash" size={18} /> Abgehakte entfernen</button>
-          <button type="button" role="menuitem" disabled={dupes === 0} onClick={() => void merge()}><Icon name="refresh" size={18} /> Doppelte zusammenführen</button>
-        </div>
-      )}
       <form className="row add-row" onSubmit={(e) => { e.preventDefault(); void add(); }}>
         <input className="grow" aria-label="Eintrag hinzufügen" placeholder="z. B. 2 l Milch" value={input} onChange={(e) => setInput(e.target.value)} enterKeyHint="done" data-testid="shop-input" />
         <button className="btn primary" type="submit"><Icon name="plus" size={18} /> Hinzufügen</button>

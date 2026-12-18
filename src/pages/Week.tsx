@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   NOTE_MAX, SLOTS, TITLE_MAX, addDays, countLabel, entriesForSlot, entriesOfWeek, formatDay, formatDayShort, formatWeekRange,
-  isDateKey, resolveEntry, searchRecipes, slotLabel, startOfWeek, todayKey, weekDays, weekLabel, weekdayName,
+  isDateKey, planAsText, planPdfTitle, resolveEntry, searchRecipes, slotLabel, startOfWeek, todayKey, weekDays, weekLabel, weekdayName,
   type PlanEntryDoc, type PlanSlot, type RecipeDoc,
 } from "@rezept/shared";
 import { actions } from "../db/actions.js";
 import { recipeById, useApp } from "../db/store.js";
 import { Chip, Empty, Header, Icon, IconButton, RecipeCover, Sheet, confirmDialog, toast } from "../components/index.js";
 import { fmtMinutes, totalMinutes } from "../lib/format.js";
+import { sharePlanPdf, shareText } from "../lib/print.js";
 import { href } from "../lib/router.js";
 import { coverOf } from "./RecipeList.js";
 
@@ -37,6 +38,27 @@ export function Week({ day }: { day?: string | undefined }) {
     return () => clearTimeout(t);
   }, [explicit]);
 
+  const recipeTitle = (id: string) => recipeById(id)?.title;
+
+  // Teilen: Text über das Teilen-Menü (sonst Zwischenablage) oder PDF; beides für die angezeigte Woche
+  const shareWeek = async () => {
+    try {
+      const res = await shareText(planPdfTitle(start), planAsText(app.plan, start, recipeTitle));
+      if (res === "copied") toast("Essensplan in die Zwischenablage kopiert.", "ok");
+    } catch {
+      toast("Teilen nicht möglich.", "error");
+    }
+  };
+
+  const shareWeekPdf = async () => {
+    try {
+      const res = await sharePlanPdf(app.plan, start, recipeTitle);
+      if (res === "downloaded") toast("PDF heruntergeladen.", "ok");
+    } catch (e) {
+      toast(`PDF nicht möglich: ${(e as Error).message}`, "error");
+    }
+  };
+
   const clearWeek = async () => {
     setMenu(false);
     if (inWeek.length === 0) return;
@@ -55,12 +77,14 @@ export function Week({ day }: { day?: string | undefined }) {
         title="Essensplan"
         sub={`${weekLabel(start)}${inWeek.length ? ` · ${countLabel(inWeek.length)}` : ""}`}
         actions={<IconButton icon="more" label="Weitere Aktionen" onClick={() => setMenu((m) => !m)} />}
+        menu={menu && (
+          <div className="menu" role="menu" onClick={() => setMenu(false)} data-testid="week-menu">
+            <button type="button" role="menuitem" disabled={inWeek.length === 0} onClick={() => void shareWeek()} data-testid="week-share"><Icon name="share" size={18} /> Teilen / Kopieren</button>
+            <button type="button" role="menuitem" disabled={inWeek.length === 0} onClick={() => void shareWeekPdf()} data-testid="week-share-pdf"><Icon name="file" size={18} /> Als PDF teilen oder drucken</button>
+            <button type="button" role="menuitem" disabled={inWeek.length === 0} onClick={() => void clearWeek()} data-testid="week-clear"><Icon name="trash" size={18} /> Woche leeren</button>
+          </div>
+        )}
       />
-      {menu && (
-        <div className="menu" role="menu" onClick={() => setMenu(false)} data-testid="week-menu">
-          <button type="button" role="menuitem" disabled={inWeek.length === 0} onClick={() => void clearWeek()} data-testid="week-clear"><Icon name="trash" size={18} /> Woche leeren</button>
-        </div>
-      )}
 
       <nav className="plan-nav" aria-label="Woche wählen">
         <a className="btn" href={href("woche", addDays(start, -7))} aria-label="Vorherige Woche" data-testid="week-prev"><Icon name="left" size={20} /></a>
